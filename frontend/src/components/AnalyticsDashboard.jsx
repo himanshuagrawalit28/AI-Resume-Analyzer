@@ -13,6 +13,7 @@ import {
   FileText,
   FileSpreadsheet,
 } from "lucide-react";
+import { exportAnalysisToPdf } from "../utils/exportPdf";
 
 export const AnalyticsDashboard = () => {
   const [stats, setStats] = useState(null);
@@ -71,50 +72,7 @@ export const AnalyticsDashboard = () => {
   };
 
   const handleExportReport = (analysis) => {
-    const content = `# AI Resume Analyzer - ATS Compatibility Audit Report
-Target Role: ${analysis.jobTitle || "Target Role"}
-Date Generated: ${new Date(analysis.createdAt || Date.now()).toLocaleDateString()}
-
-========================================
-SCORES & COMPLIANCE
-========================================
-- Overall ATS Score: ${Math.round((analysis.atsCompatibilityScore || 80) * 0.55 + (analysis.matchScore || 75) * 0.45)} / 100
-- Job Match Compatibility: ${analysis.matchScore}%
-- ATS Scanner Readability: ${analysis.atsCompatibilityScore}%
-- AI Model Evaluator: ${analysis.rawAiResponse?.modelUsed || "Gemini AI"}
-
-========================================
-ATS READABILITY SUMMARY
-========================================
-${analysis.rawAiResponse?.atsSummary || "Resume meets standard ATS specifications."}
-
-========================================
-MATCHED COMPETENCIES (${analysis.matchedSkills?.length || 0})
-========================================
-${(analysis.matchedSkills || []).map((s) => `[x] ${s}`).join("\n")}
-
-========================================
-IDENTIFIED SKILL GAPS (${analysis.missingSkills?.length || 0})
-========================================
-${(analysis.missingSkills || []).map((s) => `[!] ${s}`).join("\n")}
-
-========================================
-ACTIONABLE RECOMMENDATIONS
-========================================
-${(analysis.recommendations || []).map((r, i) => `${i + 1}. ${r}`).join("\n")}
-`;
-
-    const blob = new Blob([content], { type: "text/markdown;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute(
-      "download",
-      `ATS_Audit_Report_${(analysis.jobTitle || "Job").replace(/\s+/g, "_")}.md`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportAnalysisToPdf({ analysis });
   };
 
   return (

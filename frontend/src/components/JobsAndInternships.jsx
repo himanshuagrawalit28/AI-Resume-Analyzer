@@ -10,64 +10,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { JobManager } from "./JobManager";
-
-const CURATED_LISTINGS = [
-  {
-    id: "job_1",
-    title: "Full-Stack Software Engineer (React / Node)",
-    company: "Google Cloud Ecosystem Partner",
-    type: "Full-Time",
-    location: "Remote / Hybrid",
-    stipend: "$95,000 - $130,000",
-    tags: ["React", "Node.js", "TypeScript", "MongoDB", "REST API"],
-    description: `Join our engineering team to build scalable full-stack web applications.
-Responsibilities:
-- Build modern responsive frontends with React, Vite, and Tailwind CSS.
-- Develop robust RESTful APIs in Node.js and Express.
-- Work with MongoDB database schemas and cloud deployment pipelines.
-Required Skills: React, Node.js, TypeScript, MongoDB, Docker, Git.`,
-  },
-  {
-    id: "intern_1",
-    title: "AI & Machine Learning Engineering Intern",
-    company: "DeepMind Collaborative Labs",
-    type: "Internship",
-    location: "Remote",
-    stipend: "$45 / hr",
-    tags: ["Python", "Gemini", "LLM", "PyTorch", "FastAPI"],
-    description: `Summer Internship focused on building generative AI applications using the Google Gemini API.
-Responsibilities:
-- Integrate multimodal Gemini models into production microservices.
-- Develop retrieval-augmented generation (RAG) pipelines.
-- Evaluate prompt performance and model latency.
-Required Skills: Python, Gemini, Machine Learning, Git, REST API.`,
-  },
-  {
-    id: "job_2",
-    title: "Frontend Architect & Design Systems Lead",
-    company: "Vercel Ecosystem Labs",
-    type: "Full-Time",
-    location: "Bengaluru / Remote",
-    stipend: "$110,000 - $145,000",
-    tags: ["React", "Next.js", "Tailwind CSS", "Jest", "TypeScript"],
-    description: `Lead frontend architecture for high-traffic customer interfaces.
-Responsibilities:
-- Optimize web performance, Core Web Vitals, and accessibility.
-- Maintain reusable component systems in React and Tailwind CSS.
-Required Skills: React, Next.js, JavaScript, TypeScript, Tailwind CSS, Jest.`,
-  },
-  {
-    id: "intern_2",
-    title: "Cloud & DevOps Engineering Intern",
-    company: "CloudScale Technologies",
-    type: "Internship",
-    location: "Remote",
-    stipend: "$38 / hr",
-    tags: ["Docker", "Kubernetes", "AWS", "CI/CD", "Linux"],
-    description: `Gain hands-on experience orchestrating containers, automating CI/CD pipelines, and managing cloud infrastructure on AWS.
-Required Skills: Docker, AWS, Linux, GitHub Actions, Git.`,
-  },
-];
+import { CURATED_LISTINGS } from "../data/curatedJobs";
 
 export const JobsAndInternships = ({ onSelectTargetJob, activeJob }) => {
   const [filter, setFilter] = useState("all"); // "all", "Full-Time", "Internship"

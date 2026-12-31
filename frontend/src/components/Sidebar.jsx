@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   FileText,
   Sparkles,
@@ -20,6 +20,48 @@ export const Sidebar = ({
   currentUser,
   onLogout,
 }) => {
+  const sidebarRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleScroll = () => {
+      onClose();
+    };
+
+    const handleWheel = (e) => {
+      if (sidebarRef.current && !sidebarRef.current.contains(e.target)) {
+        onClose();
+      }
+    };
+
+    const handleClickOutside = (e) => {
+      if (sidebarRef.current && !sidebarRef.current.contains(e.target)) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("touchmove", handleWheel, { passive: true });
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("touchmove", handleWheel);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   const navItems = [
     {
       id: "analysis",
@@ -49,16 +91,17 @@ export const Sidebar = ({
 
   return (
     <>
-      {/* Backdrop overlay for mobile */}
+      {/* Backdrop overlay (closes sidebar on click outside for all screen sizes) */}
       {isOpen && (
         <div
           onClick={onClose}
-          className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 transition-opacity lg:hidden"
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[45] transition-opacity"
         />
       )}
 
       {/* Sliding Sidebar Drawer */}
       <aside
+        ref={sidebarRef}
         className={`fixed top-0 left-0 bottom-0 w-72 bg-slate-950/95 border-r border-slate-800/80 backdrop-blur-xl z-50 flex flex-col justify-between transition-transform duration-300 ease-in-out shadow-2xl ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -97,13 +140,15 @@ export const Sidebar = ({
 
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive =
+                activeTab === item.id ||
+                (item.id === "analysis" && activeTab === "results");
               return (
                 <button
                   key={item.id}
                   onClick={() => {
                     onSelectTab(item.id);
-                    if (window.innerWidth < 1024) onClose();
+                    onClose();
                   }}
                   className={`w-full flex items-start space-x-3 p-3 rounded-xl text-left transition-all cursor-pointer ${
                     isActive
@@ -137,7 +182,7 @@ export const Sidebar = ({
               <div
                 onClick={() => {
                   onSelectTab("profile");
-                  if (window.innerWidth < 1024) onClose();
+                  onClose();
                 }}
                 className={`flex items-center space-x-3 p-1.5 -m-1.5 rounded-lg cursor-pointer transition-colors ${
                   activeTab === "profile"

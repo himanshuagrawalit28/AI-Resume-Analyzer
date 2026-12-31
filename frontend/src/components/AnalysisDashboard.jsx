@@ -5,16 +5,12 @@ import {
   CheckCircle2,
   AlertTriangle,
   AlertCircle,
-  FileCheck,
-  TrendingUp,
-  Cpu,
   RefreshCw,
-  Lightbulb,
-  Award,
   UploadCloud,
   FileText,
   Briefcase,
   X,
+  ArrowRight,
 } from "lucide-react";
 
 export const AnalysisDashboard = ({
@@ -24,6 +20,8 @@ export const AnalysisDashboard = ({
   activeJob,
   onJobSelected,
   onAnalysisComplete,
+  hasLatestAnalysis = false,
+  onViewLatestReport,
 }) => {
   // Resume selection state
   const [file, setFile] = useState(null);
@@ -32,7 +30,6 @@ export const AnalysisDashboard = ({
 
   // AI ATS & Match analysis state
   const [analyzing, setAnalyzing] = useState(false);
-  const [analysis, setAnalysis] = useState(null);
   const [error, setError] = useState(null);
 
   const handleFileSelection = (selectedFile) => {
@@ -67,7 +64,6 @@ export const AnalysisDashboard = ({
   const resetFile = () => {
     setFile(null);
     setUploadError(null);
-    setAnalysis(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (onResumeUploaded) onResumeUploaded(null);
   };
@@ -144,9 +140,8 @@ export const AnalysisDashboard = ({
         throw new Error(data.message || "Failed to analyze resume.");
       }
 
-      setAnalysis(data.analysis);
       if (onAnalysisComplete) {
-        onAnalysisComplete(data.analysis);
+        onAnalysisComplete(data.analysis, resumeToAnalyze);
       }
     } catch (err) {
       setError(err.message);
@@ -155,46 +150,33 @@ export const AnalysisDashboard = ({
     }
   };
 
-  // Helper for computing Overall ATS Composite Score
-  const getOverallAtsScore = () => {
-    if (!analysis) return 0;
-    const ats = analysis.atsCompatibilityScore || 80;
-    const match = analysis.matchScore || 75;
-    return Math.round(ats * 0.55 + match * 0.45);
-  };
-
-  const getScoreGrade = (score) => {
-    if (score >= 90) return { grade: "A+", label: "Top 5% ATS Ready", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30" };
-    if (score >= 80) return { grade: "A", label: "Strong Candidate Match", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30" };
-    if (score >= 70) return { grade: "B", label: "Competitive - Minor Gaps", color: "text-blue-400 bg-blue-500/10 border-blue-500/30" };
-    if (score >= 60) return { grade: "C", label: "Average - Needs Keywords", color: "text-amber-400 bg-amber-500/10 border-amber-500/30" };
-    return { grade: "D", label: "Requires Significant Optimization", color: "text-rose-400 bg-rose-500/10 border-rose-500/30" };
-  };
-
-  const getScoreBadgeColor = (score) => {
-    if (score >= 80) return "text-emerald-400 border-emerald-500/30 bg-emerald-500/10";
-    if (score >= 60) return "text-amber-400 border-amber-500/30 bg-amber-500/10";
-    return "text-rose-400 border-rose-500/30 bg-rose-500/10";
-  };
-
-  const overallScore = getOverallAtsScore();
-  const gradeInfo = getScoreGrade(overallScore);
-
   return (
     <div className="w-full bg-slate-900/80 border border-slate-800 backdrop-blur-md rounded-2xl p-6 shadow-2xl text-left">
       {/* Header */}
-      <div className="flex items-center space-x-3 border-b border-slate-800/80 pb-4 mb-6">
-        <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl text-white shadow-lg shadow-indigo-500/20">
-          <Sparkles className="w-5 h-5" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4 mb-6">
+        <div className="flex items-center space-x-3">
+          <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl text-white shadow-lg shadow-indigo-500/20">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-semibold text-slate-100 text-base">
+              AI Resume Analyzer & Job Match
+            </h3>
+            <p className="text-xs text-slate-400">
+              Upload your PDF resume, choose a target job, and run your Gemini AI ATS analysis
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="font-semibold text-slate-100 text-base">
-            AI Resume Analyzer & Job Match
-          </h3>
-          <p className="text-xs text-slate-400">
-            Upload your PDF resume, choose a target job, and run your Gemini AI ATS analysis
-          </p>
-        </div>
+
+        {hasLatestAnalysis && onViewLatestReport && (
+          <button
+            onClick={onViewLatestReport}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold border border-slate-700/60 transition-colors cursor-pointer self-start sm:self-auto"
+          >
+            <span>View Last Report</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Section 1: Resume Upload (PDF) */}
@@ -296,7 +278,7 @@ export const AnalysisDashboard = ({
       </div>
 
       {/* Run AI Resume Analysis Button (shown right after Target Job) */}
-      <div className="mb-6">
+      <div>
         <button
           onClick={handleRunAnalysis}
           disabled={analyzing || (!file && !activeResume) || !activeJob}
@@ -305,222 +287,32 @@ export const AnalysisDashboard = ({
           {analyzing ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>Running AI Resume Analysis...</span>
+              <span>Analyzing & Generating Full Report...</span>
             </>
           ) : (
             <>
               <Sparkles className="w-4 h-4 text-pink-200" />
-              <span>{analysis ? "Re-Run AI Resume Analysis" : "Run AI Resume Analysis"}</span>
+              <span>Run AI Resume Analysis</span>
+              <ArrowRight className="w-4 h-4" />
             </>
           )}
         </button>
 
-        {!analysis && (
-          <p className="text-xs text-slate-500 text-center mt-2.5">
-            {!file && !activeResume && !activeJob
-              ? "Upload a PDF resume in Step 1 and select or save a target job in Step 2."
-              : !file && !activeResume
-              ? "Upload a PDF resume in Step 1 to enable analysis."
-              : !activeJob
-              ? "Select or save a target job description in Step 2 to enable analysis."
-              : "Everything is ready — click Run AI Resume Analysis above."}
-          </p>
-        )}
+        <p className="text-xs text-slate-500 text-center mt-2.5">
+          {!file && !activeResume && !activeJob
+            ? "Upload a PDF resume in Step 1 and select or save a target job in Step 2."
+            : !file && !activeResume
+            ? "Upload a PDF resume in Step 1 to enable analysis."
+            : !activeJob
+            ? "Select or save a target job description in Step 2 to enable analysis."
+            : "Click Run AI Resume Analysis to open your full ATS score, improvements & recommended jobs report."}
+        </p>
       </div>
 
       {error && (
-        <div className="mb-6 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+        <div className="mt-4 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400" />
           <span>{error}</span>
-        </div>
-      )}
-
-      {/* Analysis Results Display */}
-      {analysis && (
-        <div className="space-y-6 animate-in fade-in duration-300">
-          {/* Hero: Overall ATS Score Card */}
-          <div className="p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/40 border border-indigo-500/30 rounded-2xl shadow-xl relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-              <div className="flex items-center gap-5">
-                {/* Score Circular Meter */}
-                <div className="relative w-24 h-24 flex items-center justify-center rounded-2xl bg-slate-950 border border-slate-800 shadow-inner">
-                  <div className="text-center">
-                    <span className="text-3xl font-black bg-gradient-to-tr from-white via-slate-100 to-indigo-300 bg-clip-text text-transparent">
-                      {overallScore}
-                    </span>
-                    <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider -mt-1">
-                      / 100
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs uppercase font-bold tracking-wider text-indigo-400 flex items-center gap-1.5">
-                      <Award className="w-4 h-4" />
-                      Overall ATS Score
-                    </span>
-                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border ${gradeInfo.color}`}>
-                      Grade {gradeInfo.grade}
-                    </span>
-                  </div>
-                  <h4 className="text-lg font-bold text-slate-100">{gradeInfo.label}</h4>
-                  <p className="text-xs text-slate-400 mt-1 max-w-md">
-                    Composite evaluation combining ATS parser readability, keyword match ratio, and role qualification density.
-                  </p>
-                </div>
-              </div>
-
-              {/* Quick Metrics Pill Breakdown */}
-              <div className="w-full sm:w-auto bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-6">
-                  <span className="text-slate-400">Keyword Density:</span>
-                  <span className="font-mono font-bold text-emerald-400">
-                    {Math.min(100, Math.round(analysis.matchScore * 1.05))}%
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-6">
-                  <span className="text-slate-400">Format & Structure:</span>
-                  <span className="font-mono font-bold text-indigo-400">
-                    {analysis.atsCompatibilityScore}%
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-6">
-                  <span className="text-slate-400">Matched Competencies:</span>
-                  <span className="font-mono font-bold text-slate-200">
-                    {analysis.matchedSkills?.length || 0} skills
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sub-Score Cards: Job Match vs ATS Compatibility */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Job Match Card */}
-            <div className={`p-5 rounded-2xl border ${getScoreBadgeColor(analysis.matchScore)}`}>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs uppercase font-bold tracking-wider opacity-80">
-                  Role Skill Match
-                </span>
-                <TrendingUp className="w-5 h-5 opacity-80" />
-              </div>
-              <div className="flex items-baseline space-x-2">
-                <span className="text-4xl font-extrabold tracking-tight">
-                  {analysis.matchScore}%
-                </span>
-                <span className="text-xs opacity-75">qualification coverage</span>
-              </div>
-              <p className="text-xs mt-3 opacity-90 leading-relaxed">
-                Represents direct overlap between your demonstrated achievements and the job requirements.
-              </p>
-            </div>
-
-            {/* ATS Readability Card */}
-            <div
-              className={`p-5 rounded-2xl border ${getScoreBadgeColor(
-                analysis.atsCompatibilityScore
-              )}`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs uppercase font-bold tracking-wider opacity-80">
-                  ATS Scanner Parseability
-                </span>
-                <FileCheck className="w-5 h-5 opacity-80" />
-              </div>
-              <div className="flex items-baseline space-x-2">
-                <span className="text-4xl font-extrabold tracking-tight">
-                  {analysis.atsCompatibilityScore}%
-                </span>
-                <span className="text-xs opacity-75">scanner compliance</span>
-              </div>
-              <p className="text-xs mt-3 opacity-90 leading-relaxed">
-                {analysis.rawAiResponse?.atsSummary ||
-                  "Resume format and keyword density meet modern Applicant Tracking System specifications."}
-              </p>
-            </div>
-          </div>
-
-          {/* Model Badge */}
-          <div className="flex items-center justify-between text-xs text-slate-400 bg-slate-950/60 p-3 rounded-xl border border-slate-800/60">
-            <span className="flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-indigo-400" />
-              <span>AI Engine:</span>
-              <strong className="text-slate-200 font-mono">
-                {analysis.rawAiResponse?.modelUsed || "gemini-3.5-flash"}
-              </strong>
-            </span>
-            <span className="text-[11px] text-slate-500">
-              Evaluated {new Date(analysis.createdAt || Date.now()).toLocaleTimeString()}
-            </span>
-          </div>
-
-          {/* Skills Breakdown Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Matched Skills */}
-            <div className="p-4 bg-slate-950/40 rounded-xl border border-slate-800/80">
-              <h4 className="text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Matched Skills ({analysis.matchedSkills?.length || 0})</span>
-              </h4>
-              <div className="flex flex-wrap gap-1.5">
-                {analysis.matchedSkills?.length > 0 ? (
-                  analysis.matchedSkills.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20"
-                    >
-                      {skill}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-xs text-slate-500 italic">No exact skill overlap found.</span>
-                )}
-              </div>
-            </div>
-
-            {/* Missing Skills */}
-            <div className="p-4 bg-slate-950/40 rounded-xl border border-slate-800/80">
-              <h4 className="text-xs font-semibold text-rose-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" />
-                <span>Skill Gaps ({analysis.missingSkills?.length || 0})</span>
-              </h4>
-              <div className="flex flex-wrap gap-1.5">
-                {analysis.missingSkills?.length > 0 ? (
-                  analysis.missingSkills.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/10 text-rose-300 border border-rose-500/20"
-                    >
-                      {skill}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-xs text-emerald-400 font-medium">
-                    All major required skills detected in resume!
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Recommendations Card */}
-          {analysis.recommendations?.length > 0 && (
-            <div className="p-4 bg-slate-950/60 rounded-xl border border-slate-800">
-              <h4 className="text-xs font-semibold text-indigo-300 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <Lightbulb className="w-4 h-4 text-indigo-400" />
-                <span>Actionable ATS Optimization Recommendations</span>
-              </h4>
-              <ul className="space-y-2">
-                {analysis.recommendations.map((rec, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-xs text-slate-300">
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 mt-1.5 flex-shrink-0"></span>
-                    <span>{rec}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       )}
     </div>
