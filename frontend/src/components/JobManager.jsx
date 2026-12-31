@@ -48,7 +48,13 @@ Required Skills: Python, Node.js, Gemini, OpenAI, Docker, Redis, PostgreSQL, Git
   },
 ];
 
-export const JobManager = ({ activeJob, onJobSelected, embedded = false }) => {
+export const JobManager = ({
+  activeJob,
+  onJobSelected,
+  embedded = false,
+  onDraftChange,
+  clearDraftSignal = 0,
+}) => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -91,19 +97,36 @@ export const JobManager = ({ activeJob, onJobSelected, embedded = false }) => {
     fetchJobs();
   }, []);
 
+  useEffect(() => {
+    if (clearDraftSignal > 0) {
+      const emptyDraft = {
+        title: "",
+        company: "",
+        experienceLevel: "Mid",
+        description: "",
+      };
+      setFormData(emptyDraft);
+      if (onDraftChange) onDraftChange(emptyDraft);
+    }
+  }, [clearDraftSignal]);
+
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const next = { ...formData, [e.target.name]: e.target.value };
+    setFormData(next);
     setError(null);
+    if (onDraftChange) onDraftChange(next);
   };
 
   const handleApplyTemplate = (template) => {
-    setFormData({
+    const next = {
       title: template.title,
       company: template.company,
       experienceLevel: template.experienceLevel,
       description: template.description,
-    });
+    };
+    setFormData(next);
     setError(null);
+    if (onDraftChange) onDraftChange(next);
   };
 
   const handleCreateJob = async (e) => {
@@ -143,12 +166,14 @@ export const JobManager = ({ activeJob, onJobSelected, embedded = false }) => {
       }
 
       // Reset form
-      setFormData({
+      const emptyDraft = {
         title: "",
         company: "",
         experienceLevel: "Mid",
         description: "",
-      });
+      };
+      setFormData(emptyDraft);
+      if (onDraftChange) onDraftChange(emptyDraft);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -299,18 +324,36 @@ export const JobManager = ({ activeJob, onJobSelected, embedded = false }) => {
             rows={4}
             placeholder="Paste complete job description, required technical skills, and responsibilities here..."
             required
-            className="w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans"
+            className={`w-full px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 leading-relaxed font-sans ${
+              embedded ? "dark-scrollbar" : ""
+            }`}
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={creating}
-          className="w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{creating ? "Extracting Criteria..." : "Save Target Job & Extract Skills"}</span>
-        </button>
+        {embedded ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-slate-500">
+              No need to save first — pasted JDs are auto-saved when you click <strong className="text-slate-300">Run AI Resume Analysis</strong>.
+            </span>
+            <button
+              type="submit"
+              disabled={creating}
+              className="py-2 px-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer flex-shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{creating ? "Saving..." : "Save JD Only"}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            disabled={creating}
+            className="w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{creating ? "Extracting Criteria..." : "Save Target Job & Extract Skills"}</span>
+          </button>
+        )}
       </form>
 
       {/* Active & Saved Jobs List */}
@@ -319,7 +362,7 @@ export const JobManager = ({ activeJob, onJobSelected, embedded = false }) => {
           <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
             Saved Job Descriptions ({jobs.length})
           </h4>
-          <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+          <div className={`space-y-2.5 max-h-60 overflow-y-auto pr-1 ${embedded ? "dark-scrollbar" : ""}`}>
             {jobs.map((job) => {
               const isSelected = activeJob?._id === job._id;
               return (
