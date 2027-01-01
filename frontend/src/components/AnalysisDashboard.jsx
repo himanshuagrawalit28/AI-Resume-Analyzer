@@ -13,7 +13,13 @@ import {
   ArrowRight,
   Eye,
   ExternalLink,
+  Repeat2,
+  ShieldCheck,
+  Clock,
 } from "lucide-react";
+
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const MIN_JD_CHARS = 30;
 
 const formatFileSize = (bytes) => {
   if (!bytes || Number.isNaN(bytes)) return null;
@@ -22,21 +28,96 @@ const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 };
 
-const estimatePdfPages = async (fileObj) => {
+/**
+ * Validates PDF format, non-empty size, magic header, structure integrity, and encryption.
+ * Returns { valid: boolean, error?: string, pageCount?: number }.
+ */
+const validatePdfFile = async (fileObj) => {
+  if (!fileObj) {
+    return { valid: false, error: "Please select a PDF file to upload." };
+  }
+
+  const nameLower = (fileObj.name || "").toLowerCase();
+  const isPdfMime = fileObj.type === "application/pdf";
+  const isPdfExt = nameLower.endsWith(".pdf");
+
+  if (!isPdfMime && !isPdfExt) {
+    return {
+      valid: false,
+      error: "Invalid file format. Please upload a valid PDF (.pdf) document.",
+    };
+  }
+
+  if (fileObj.size === 0) {
+    return {
+      valid: false,
+      error: "This file is empty (0 bytes) and appears to be corrupted. Please choose another PDF.",
+    };
+  }
+
+  if (fileObj.size > MAX_FILE_SIZE_BYTES) {
+    return {
+      valid: false,
+      error: `File size (${formatFileSize(fileObj.size)}) exceeds the 5 MB limit. Please compress or upload a smaller PDF.`,
+    };
+  }
+
   try {
     const buffer = await fileObj.arrayBuffer();
-    const text = new TextDecoder("latin1").decode(buffer);
-    const matches = text.match(/\/Type\s*\/Page\b(?!s)/g);
-    return matches && matches.length > 0 ? matches.length : 1;
+    const bytes = new Uint8Array(buffer);
+    const headerSlice = new TextDecoder("latin1").decode(bytes.slice(0, 1024));
+
+    // Per PDF spec, valid PDFs contain "%PDF-" header within the first 1024 bytes
+    if (!headerSlice.includes("%PDF-")) {
+      return {
+        valid: false,
+        error:
+          "This file appears corrupted or is not a genuine PDF (missing PDF header). Try re-exporting your resume as a PDF.",
+      };
+    }
+
+    const fullText = new TextDecoder("latin1").decode(bytes);
+    const tailSlice = new TextDecoder("latin1").decode(bytes.slice(Math.max(0, bytes.length - 2048)));
+
+    const hasStructure =
+      tailSlice.includes("%%EOF") ||
+      fullText.includes("endobj") ||
+      fullText.includes("xref");
+
+    if (!hasStructure) {
+      return {
+        valid: false,
+        error:
+          "This PDF appears truncated or corrupted (incomplete file structure). Please re-save and upload again.",
+      };
+    }
+
+    if (/\/Encrypt\b/.test(fullText)) {
+      return {
+        valid: false,
+        error:
+          "This PDF is password-protected or encrypted. Please upload an unlocked PDF so our ATS engine can read it.",
+      };
+    }
+
+    const pageMatches = fullText.match(/\/Type\s*\/Page\b(?!s)/g);
+    const pageCount = pageMatches && pageMatches.length > 0 ? pageMatches.length : 1;
+
+    return { valid: true, pageCount };
   } catch {
-    return null;
+    return {
+      valid: false,
+      error: "Unable to read this PDF file. It may be corrupted or inaccessible.",
+    };
   }
 };
 
 const PROGRESS_STEPS = [
-  { id: 1, label: "Parsing PDF" },
-  { id: 2, label: "Matching Skills" },
-  { id: 3, label: "Generating ATS Score" },
+  { id: 1, label: "Uploading" },
+  { id: 2, label: "Parsing Resume" },
+  { id: 3, label: "Extracting Skills" },
+  { id: 4, label: "Matching Job" },
+  { id: 5, label: "Generating Report" },
 ];
 
 export const AnalysisDashboard = ({
@@ -52,6 +133,8 @@ export const AnalysisDashboard = ({
   // Resume selection & metadata state
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [validatingFile, setValidatingFile] = useState(false);
   const [pdfPageCount, setPdfPageCount] = useState(
     activeResume?.meta?.pageCount || activeResume?.pageCount || null
   );
@@ -68,10 +151,12 @@ export const AnalysisDashboard = ({
   });
   const [clearDraftSignal, setClearDraftSignal] = useState(0);
 
-  // AI ATS & Match analysis state
+  // AI ATS & Match analysis state + synchronous duplicate-submit guard
   const [analyzing, setAnalyzing] = useState(false);
-  const [analysisStep, setAnalysisStep] = useState(0); // 0 idle, 1 parsing, 2 matching, 3 scoring
+  const [analysisStep, setAnalysisStep] = useState(0); // 0 idle, 1..5 stages
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState(null);
+  const isSubmittingRef = useRef(false);
 
   // Manage object URL for quick PDF preview
   useEffect(() => {
@@ -106,41 +191,72 @@ export const AnalysisDashboard = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showPreviewModal]);
 
+  // Live elapsed timer during analysis
+  useEffect(() => {
+    if (!analyzing) {
+      setElapsedSec(0);
+      return;
+    }
+    const start = Date.now();
+    const interval = setInterval(() => {
+      setElapsedSec(((Date.now() - start) / 1000).toFixed(1));
+    }, 100);
+    return () => clearInterval(interval);
+  }, [analyzing]);
+
   const handleFileSelection = async (selectedFile) => {
+    if (analyzing || isSubmittingRef.current) return;
     setUploadError(null);
     setError(null);
     if (!selectedFile) return;
 
-    if (
-      selectedFile.type !== "application/pdf" &&
-      !selectedFile.name.toLowerCase().endsWith(".pdf")
-    ) {
-      setUploadError("Please select a valid PDF file (.pdf).");
-      return;
-    }
+    setValidatingFile(true);
+    const validation = await validatePdfFile(selectedFile);
+    setValidatingFile(false);
 
-    if (selectedFile.size > 5 * 1024 * 1024) {
-      setUploadError("File exceeds 5MB. Please choose a smaller document.");
+    if (!validation.valid) {
+      setUploadError(validation.error);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setFile(selectedFile);
-    const pages = await estimatePdfPages(selectedFile);
-    setPdfPageCount(pages);
+    setPdfPageCount(validation.pageCount);
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
+    setIsDragging(false);
+    if (analyzing || isSubmittingRef.current) return;
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       handleFileSelection(e.dataTransfer.files[0]);
     }
   };
 
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    if (!analyzing) setIsDragging(true);
+  };
+
   const handleDragOver = (e) => {
     e.preventDefault();
+    if (!analyzing && !isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setIsDragging(false);
+    }
+  };
+
+  const triggerFilePicker = () => {
+    if (analyzing || isSubmittingRef.current) return;
+    fileInputRef.current?.click();
   };
 
   const resetFile = () => {
+    if (analyzing || isSubmittingRef.current) return;
     setFile(null);
     setPdfPageCount(null);
     setShowPreviewModal(false);
@@ -149,17 +265,34 @@ export const AnalysisDashboard = ({
     if (onResumeUploaded) onResumeUploaded(null);
   };
 
-  const hasDraftJd = draftJob.description.trim().length > 0;
-  const canRunAnalysis = (Boolean(file) || Boolean(activeResume)) && (Boolean(activeJob) || hasDraftJd);
+  const draftDescription = draftJob.description.trim();
+  const hasDraftJd = draftDescription.length > 0;
+  const isDraftTooShort = hasDraftJd && draftDescription.length < MIN_JD_CHARS;
+  const hasResumeReady = Boolean(file || activeResume);
+  const canRunAnalysis =
+    !analyzing &&
+    !validatingFile &&
+    hasResumeReady &&
+    (hasDraftJd ? !isDraftTooShort : Boolean(activeJob));
 
   const handleRunAnalysis = async () => {
+    // Hard guard against duplicate submissions
+    if (analyzing || isSubmittingRef.current) return;
+
     if (!file && !activeResume) {
-      setError("Please upload a PDF resume before running AI analysis.");
+      setError("Please upload a valid PDF resume in Step 1 before running analysis.");
+      return;
+    }
+
+    if (hasDraftJd && isDraftTooShort) {
+      setError(
+        `Please enter at least ${MIN_JD_CHARS} characters in the Job Description (or load a sample JD).`
+      );
       return;
     }
 
     if (!activeJob && !hasDraftJd) {
-      setError("Please paste a job description or select a saved target job.");
+      setError("Please paste a job description, select a sample JD, or choose a saved target job.");
       return;
     }
 
@@ -169,19 +302,26 @@ export const AnalysisDashboard = ({
       return;
     }
 
+    isSubmittingRef.current = true;
     setAnalyzing(true);
-    setAnalysisStep(1);
+    setAnalysisStep(1); // Uploading
     setError(null);
     setUploadError(null);
 
     const apiUrl = import.meta.env.VITE_API_URL || "/api";
+    let stageTimer1;
+    let stageTimer2;
 
     try {
-      // Step 1: Parse / Upload PDF (if a new file is selected)
+      // Stage 1 -> 2: Uploading & Parsing PDF (if new file selected)
       let resumeToAnalyze = activeResume;
       if (file) {
         const formData = new FormData();
         formData.append("resume", file);
+
+        stageTimer1 = setTimeout(() => {
+          setAnalysisStep((prev) => (prev < 2 ? 2 : prev)); // Parsing Resume
+        }, 250);
 
         const uploadRes = await fetch(`${apiUrl}/resumes/upload`, {
           method: "POST",
@@ -191,9 +331,10 @@ export const AnalysisDashboard = ({
           body: formData,
         });
 
+        clearTimeout(stageTimer1);
         const uploadData = await uploadRes.json();
         if (!uploadRes.ok) {
-          throw new Error(uploadData.message || "Failed to process resume PDF.");
+          throw new Error(uploadData.message || "Failed to parse resume PDF. It may be corrupted or unreadable.");
         }
 
         resumeToAnalyze = {
@@ -213,115 +354,114 @@ export const AnalysisDashboard = ({
         }
       }
 
-      // Step 2: Match Skills (auto-save pasted JD in the background first if provided)
-      setAnalysisStep(2);
-      let jobToAnalyze = activeJob;
+      // Stage 3: Extracting Skills
+      setAnalysisStep(3);
 
+      // Prepare target job payload & auto-save pasted JD in parallel (non-blocking for speed!)
+      let jobToAnalyze = activeJob;
       if (hasDraftJd) {
         const autoJobPayload = {
           title: draftJob.title.trim() || "Target Role",
           company: draftJob.company.trim(),
           experienceLevel: draftJob.experienceLevel || "Mid",
-          description: draftJob.description.trim(),
+          description: draftDescription,
         };
+        jobToAnalyze = autoJobPayload;
 
-        try {
-          const saveJobRes = await fetch(`${apiUrl}/jobs`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(autoJobPayload),
-          });
-          const saveJobData = await saveJobRes.json();
-          if (saveJobRes.ok && saveJobData.job) {
-            jobToAnalyze = saveJobData.job;
-            if (onJobSelected) onJobSelected(saveJobData.job);
-            setClearDraftSignal((c) => c + 1);
-          } else {
-            // Fall back to analyzing directly with draft text if saving fails
-            jobToAnalyze = autoJobPayload;
-          }
-        } catch {
-          jobToAnalyze = autoJobPayload;
-        }
-      }
-
-      // Step 3: Generating ATS Score & Report
-      const scoreTimer = setTimeout(() => {
-        setAnalysisStep(3);
-      }, 650);
-
-      let res;
-      let data;
-      try {
-        res = await fetch(`${apiUrl}/analysis/match`, {
+        // Fire background save without blocking analysis request
+        fetch(`${apiUrl}/jobs`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            resumeId: resumeToAnalyze._id,
-            jobId: jobToAnalyze._id,
-            resumeText: resumeToAnalyze.extractedText,
-            jobDescription: jobToAnalyze.description,
-            jobTitle: jobToAnalyze.title,
-          }),
-        });
-        data = await res.json();
-      } finally {
-        clearTimeout(scoreTimer);
+          body: JSON.stringify(autoJobPayload),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((saved) => {
+            if (saved?.job && onJobSelected) {
+              onJobSelected(saved.job);
+              setClearDraftSignal((c) => c + 1);
+            }
+          })
+          .catch(() => {
+            // Silently ignore background save errors; analysis still runs with full text
+          });
       }
+
+      // Stage 4 -> 5: Matching Job -> Generating Report
+      setAnalysisStep(4);
+      stageTimer2 = setTimeout(() => {
+        setAnalysisStep((prev) => (prev < 5 ? 5 : prev)); // Generating Report
+      }, 900);
+
+      const res = await fetch(`${apiUrl}/analysis/match`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          resumeId: resumeToAnalyze._id,
+          jobId: jobToAnalyze._id,
+          resumeText: resumeToAnalyze.extractedText,
+          jobDescription: jobToAnalyze.description,
+          jobTitle: jobToAnalyze.title,
+        }),
+      });
+
+      clearTimeout(stageTimer2);
+      const data = await res.json();
 
       if (!res.ok) {
         throw new Error(data.message || "Failed to analyze resume.");
       }
 
-      setAnalysisStep(3);
+      setAnalysisStep(5);
       if (onAnalysisComplete) {
         onAnalysisComplete(data.analysis, resumeToAnalyze);
       }
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Something went wrong during analysis. Please try again.");
     } finally {
+      clearTimeout(stageTimer1);
+      clearTimeout(stageTimer2);
+      isSubmittingRef.current = false;
       setAnalyzing(false);
       setAnalysisStep(0);
     }
   };
 
-  const displayFileName = file
-    ? file.name
-    : activeResume?.fileName || null;
-  const displayFileSize = file
-    ? formatFileSize(file.size)
-    : formatFileSize(activeResume?.fileSize);
-  const displayPages = pdfPageCount || activeResume?.pageCount || activeResume?.meta?.pageCount || null;
-  const hasResumeReady = Boolean(file || activeResume);
+  const displayFileName = file ? file.name : activeResume?.fileName || null;
+  const displayFileSize = file ? formatFileSize(file.size) : formatFileSize(activeResume?.fileSize);
+  const displayPages =
+    pdfPageCount || activeResume?.pageCount || activeResume?.meta?.pageCount || null;
+  const progressPercent = analysisStep > 0 ? (analysisStep / PROGRESS_STEPS.length) * 100 : 0;
 
   return (
-    <div className="w-full bg-slate-900/80 border border-slate-800 backdrop-blur-md rounded-2xl p-6 shadow-2xl text-left">
+    <div className="w-full bg-slate-900/80 border border-slate-800 backdrop-blur-md rounded-2xl p-4 sm:p-6 shadow-2xl text-left">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4 mb-5 sm:mb-6">
         <div className="flex items-center space-x-3">
-          <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl text-white shadow-lg shadow-indigo-500/20">
+          <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl text-white shadow-lg shadow-indigo-500/20 flex-shrink-0">
             <Sparkles className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="font-semibold text-slate-100 text-base">
               AI Resume Analyzer & Job Match
             </h3>
             <p className="text-xs text-slate-400">
-              Upload your PDF resume, paste or choose a target job, and run your Gemini AI ATS analysis
+              Upload your PDF resume, paste or choose a target job, and get your ATS score in seconds
             </p>
           </div>
         </div>
 
         {hasLatestAnalysis && onViewLatestReport && (
           <button
+            type="button"
+            disabled={analyzing}
             onClick={onViewLatestReport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold border border-slate-700/60 transition-colors cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold border border-slate-700/60 transition-colors cursor-pointer self-start sm:self-auto disabled:opacity-50"
           >
             <span>View Last Report</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -331,17 +471,18 @@ export const AnalysisDashboard = ({
 
       {/* Section 1: Resume Upload (PDF) */}
       <div className="mb-6 pb-6 border-b border-slate-800/80">
-        <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
             <UploadCloud className="w-4 h-4 text-violet-400" />
             <span>Step 1 — Upload Resume (PDF)</span>
           </h4>
           {hasResumeReady && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
+                disabled={analyzing}
                 onClick={() => setShowPreviewModal(true)}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition-colors cursor-pointer"
+                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition-colors cursor-pointer disabled:opacity-50"
                 title="Preview uploaded resume"
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -349,8 +490,20 @@ export const AnalysisDashboard = ({
               </button>
               <button
                 type="button"
+                disabled={analyzing}
+                onClick={triggerFilePicker}
+                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/60 transition-colors cursor-pointer disabled:opacity-50"
+                title="Replace PDF file"
+              >
+                <Repeat2 className="w-3.5 h-3.5" />
+                <span>Replace</span>
+              </button>
+              <button
+                type="button"
+                disabled={analyzing}
                 onClick={resetFile}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+                title="Remove PDF file"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>Remove</span>
@@ -360,25 +513,43 @@ export const AnalysisDashboard = ({
         </div>
 
         {uploadError && (
-          <div className="mb-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
             <span>{uploadError}</span>
           </div>
         )}
 
         <div
           onDrop={handleDrop}
+          onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
-          onClick={() => fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
-            hasResumeReady
-              ? "border-emerald-500/50 bg-emerald-500/5"
-              : "border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/20 bg-slate-950/40"
+          onDragLeave={handleDragLeave}
+          onClick={triggerFilePicker}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              triggerFilePicker();
+            }
+          }}
+          className={`border-2 border-dashed rounded-2xl p-5 sm:p-6 text-center transition-all ${
+            analyzing
+              ? "opacity-60 cursor-not-allowed border-slate-800 bg-slate-950/30"
+              : isDragging
+              ? "border-violet-400 bg-violet-500/10 scale-[1.01] cursor-copy"
+              : hasResumeReady
+              ? "border-emerald-500/50 bg-emerald-500/5 cursor-pointer hover:border-emerald-400/70"
+              : "border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/20 bg-slate-950/40 cursor-pointer"
           }`}
         >
           <input
             type="file"
             ref={fileInputRef}
+            disabled={analyzing}
             onChange={(e) => handleFileSelection(e.target.files?.[0])}
             accept=".pdf,application/pdf"
             className="hidden"
@@ -386,24 +557,40 @@ export const AnalysisDashboard = ({
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <div
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 ${
-                hasResumeReady
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 transition-colors ${
+                validatingFile
+                  ? "bg-indigo-500/15 text-indigo-400"
+                  : isDragging
+                  ? "bg-violet-500/20 text-violet-300"
+                  : hasResumeReady
                   ? "bg-emerald-500/10 text-emerald-400"
                   : "bg-indigo-500/10 text-indigo-400"
               }`}
             >
-              {hasResumeReady ? (
+              {validatingFile ? (
+                <RefreshCw className="w-5 h-5 animate-spin" />
+              ) : hasResumeReady ? (
                 <CheckCircle2 className="w-5 h-5" />
               ) : (
                 <FileText className="w-5 h-5" />
               )}
             </div>
-            <div className="text-center sm:text-left">
-              <p className="text-sm font-medium text-slate-200">
-                {displayFileName || "Drag & drop your resume PDF here, or click to browse"}
+
+            <div className="text-center sm:text-left min-w-0">
+              <p className="text-sm font-medium text-slate-200 break-words">
+                {validatingFile
+                  ? "Checking PDF integrity..."
+                  : isDragging
+                  ? "Drop your PDF resume here"
+                  : displayFileName || "Drag & drop your resume PDF here, or click to browse"}
               </p>
-              {hasResumeReady ? (
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1">
+
+              {hasResumeReady && !validatingFile ? (
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                    <ShieldCheck className="w-3 h-3" />
+                    Valid PDF
+                  </span>
                   {displayFileSize && (
                     <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-800 text-slate-300">
                       {displayFileSize}
@@ -414,14 +601,19 @@ export const AnalysisDashboard = ({
                       {displayPages} {displayPages === 1 ? "page" : "pages"}
                     </span>
                   )}
-                  <span className="text-xs text-slate-500">
-                    Click to replace PDF
-                  </span>
                 </div>
               ) : (
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Supports PDF documents up to 5MB
-                </p>
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1.5 text-[11px] text-slate-500">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-900/60 border border-slate-800">
+                    PDF only
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-900/60 border border-slate-800">
+                    Max 5 MB
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-900/60 border border-slate-800">
+                    Corruption check enabled
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -437,17 +629,22 @@ export const AnalysisDashboard = ({
           </h4>
           {hasDraftJd ? (
             <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-              Ready: {draftJob.title.trim() || "Pasted Job Description"} (will auto-save)
+              Ready: {draftJob.title.trim() || "Pasted Job Description"} (auto-saves)
             </span>
           ) : activeJob ? (
             <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/20">
               Active: {activeJob.title}
             </span>
-          ) : null}
+          ) : (
+            <span className="text-[11px] text-slate-500">
+              Paste a JD or pick a sample below
+            </span>
+          )}
         </div>
 
         <JobManager
           embedded
+          disabled={analyzing}
           activeJob={activeJob}
           onJobSelected={onJobSelected}
           onDraftChange={setDraftJob}
@@ -455,53 +652,68 @@ export const AnalysisDashboard = ({
         />
       </div>
 
-      {/* Run AI Resume Analysis Button + Compact Step-by-Step Progress Indicator */}
+      {/* Run AI Resume Analysis Button + 5-Stage Progress Indicator */}
       <div>
         {analyzing ? (
-          <div className="w-full p-4 rounded-xl bg-slate-950/80 border border-indigo-500/40 shadow-lg shadow-indigo-500/10">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-              {PROGRESS_STEPS.map((step, idx) => {
+          <div className="w-full p-4 rounded-xl bg-slate-950/80 border border-indigo-500/40 shadow-lg shadow-indigo-500/10 space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-indigo-300 flex items-center gap-2">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+                <span>
+                  {PROGRESS_STEPS[Math.max(0, analysisStep - 1)]?.label || "Analyzing"}...
+                </span>
+              </span>
+              <span className="font-mono text-[11px] text-slate-400 inline-flex items-center gap-1 tabular-nums">
+                <Clock className="w-3 h-3" />
+                {elapsedSec}s
+              </span>
+            </div>
+
+            {/* Smooth Progress Bar */}
+            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500 transition-all duration-300"
+                style={{ width: `${Math.max(12, progressPercent)}%` }}
+              />
+            </div>
+
+            {/* 5-Stage Responsive Stepper */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+              {PROGRESS_STEPS.map((step) => {
                 const isDone = analysisStep > step.id;
                 const isActive = analysisStep === step.id;
                 return (
-                  <React.Fragment key={step.id}>
-                    <div
-                      className={`flex items-center gap-2 text-xs font-semibold transition-colors ${
-                        isDone
-                          ? "text-emerald-400"
-                          : isActive
-                          ? "text-indigo-300"
-                          : "text-slate-500"
-                      }`}
-                    >
-                      {isDone ? (
-                        <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
-                      ) : isActive ? (
-                        <RefreshCw className="w-4 h-4 flex-shrink-0 animate-spin text-indigo-400" />
-                      ) : (
-                        <span className="w-4 h-4 rounded-full border border-slate-700 flex items-center justify-center text-[10px] flex-shrink-0">
-                          {step.id}
-                        </span>
-                      )}
-                      <span className="whitespace-nowrap">{step.label}</span>
-                    </div>
-                    {idx < PROGRESS_STEPS.length - 1 && (
-                      <div
-                        className={`hidden sm:block flex-1 h-0.5 rounded-full transition-colors ${
-                          isDone ? "bg-emerald-500/50" : "bg-slate-800"
-                        }`}
-                      />
+                  <div
+                    key={step.id}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                      isDone
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                        : isActive
+                        ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-200"
+                        : "bg-slate-900/60 border-slate-800 text-slate-500"
+                    }`}
+                  >
+                    {isDone ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+                    ) : isActive ? (
+                      <RefreshCw className="w-3.5 h-3.5 flex-shrink-0 animate-spin text-indigo-400" />
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-600 flex items-center justify-center text-[9px] flex-shrink-0">
+                        {step.id}
+                      </span>
                     )}
-                  </React.Fragment>
+                    <span className="truncate">{step.label}</span>
+                  </div>
                 );
               })}
             </div>
           </div>
         ) : (
           <button
+            type="button"
             onClick={handleRunAnalysis}
             disabled={!canRunAnalysis}
-            className="w-full py-3.5 px-6 bg-gradient-to-r from-indigo-600 via-violet-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+            className="w-full py-3.5 px-6 bg-gradient-to-r from-indigo-600 via-violet-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-pink-200" />
             <span>Run AI Resume Analysis</span>
@@ -514,17 +726,22 @@ export const AnalysisDashboard = ({
             {!hasResumeReady && !activeJob && !hasDraftJd
               ? "Upload a PDF resume in Step 1 and paste or select a target job in Step 2."
               : !hasResumeReady
-              ? "Upload a PDF resume in Step 1 to enable analysis."
+              ? "Upload a valid PDF resume in Step 1 to unlock analysis."
+              : hasDraftJd && isDraftTooShort
+              ? `Add ${MIN_JD_CHARS - draftDescription.length} more characters to the job description for accurate skill matching.`
               : !activeJob && !hasDraftJd
-              ? "Paste a job description or select a saved target job in Step 2."
-              : "Click Run AI Resume Analysis to open your full ATS score, improvements & recommended jobs report."}
+              ? "Paste a job description, click a sample JD, or select a saved target job in Step 2."
+              : "Ready — click Run AI Resume Analysis to generate your full ATS report in seconds."}
           </p>
         )}
       </div>
 
       {error && (
-        <div className="mt-4 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+        <div
+          role="alert"
+          className="mt-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-start gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
@@ -533,21 +750,22 @@ export const AnalysisDashboard = ({
       {showPreviewModal && (
         <div
           onClick={() => setShowPreviewModal(false)}
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl h-[82vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-4xl h-[85vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <FileText className="w-4 h-4 text-indigo-400 flex-shrink-0" />
                 <span className="text-sm font-semibold text-slate-100 truncate">
                   {displayFileName || "Resume Preview"}
                 </span>
                 {displayFileSize && (
-                  <span className="text-[11px] font-mono text-slate-400 flex-shrink-0">
-                    ({displayFileSize}{displayPages ? ` • ${displayPages} ${displayPages === 1 ? "page" : "pages"}` : ""})
+                  <span className="hidden sm:inline text-[11px] font-mono text-slate-400 flex-shrink-0">
+                    ({displayFileSize}
+                    {displayPages ? ` • ${displayPages} ${displayPages === 1 ? "page" : "pages"}` : ""})
                   </span>
                 )}
               </div>
@@ -560,7 +778,7 @@ export const AnalysisDashboard = ({
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Tab</span>
+                    <span className="hidden sm:inline">Open Tab</span>
                   </a>
                 )}
                 <button
@@ -582,9 +800,9 @@ export const AnalysisDashboard = ({
                   className="w-full h-full border-0"
                 />
               ) : (
-                <div className="w-full h-full p-5 overflow-y-auto dark-scrollbar font-mono text-xs text-slate-300 whitespace-pre-wrap leading-relaxed">
+                <div className="w-full h-full p-4 sm:p-5 overflow-y-auto dark-scrollbar font-mono text-xs text-slate-300 whitespace-pre-wrap leading-relaxed">
                   {activeResume?.extractedText ||
-                    "PDF preview is only available for freshly selected files. Re-select the PDF to view the formatted document."}
+                    "PDF preview is only available for freshly selected files. Click Replace to select the PDF again."}
                 </div>
               )}
             </div>

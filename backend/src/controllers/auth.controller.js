@@ -221,6 +221,14 @@ export const login = async (req, res) => {
   }
 };
 
+const sanitizeUser = (userDoc) => {
+  if (!userDoc) return null;
+  const raw = typeof userDoc.toObject === "function" ? userDoc.toObject() : { ...userDoc };
+  delete raw.password;
+  if (raw._id && !raw.id) raw.id = raw._id;
+  return raw;
+};
+
 /**
  * @desc    Get currently logged in user profile
  * @route   GET /api/auth/me
@@ -230,7 +238,7 @@ export const getMe = async (req, res) => {
   try {
     return res.status(200).json({
       success: true,
-      user: req.user,
+      user: sanitizeUser(req.user),
     });
   } catch (error) {
     return res.status(500).json({
@@ -241,7 +249,7 @@ export const getMe = async (req, res) => {
 };
 
 /**
- * @desc    Update user profile (personal info, contact, education, resume)
+ * @desc    Update user profile (only authenticated user's own record)
  * @route   PUT /api/auth/profile
  * @access  Private (Bearer token)
  */
@@ -259,23 +267,60 @@ export const updateProfile = async (req, res) => {
       bio,
       skills,
       education,
+      projects,
+      experience,
+      certifications,
+      preferredLocations,
+      preferredJobType,
+      expectedSalary,
       resumeId,
     } = req.body;
 
-    if (User.db?.readyState === 1) {
+    // Basic validation
+    if (name !== undefined && (!String(name).trim() || String(name).trim().length > 100)) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be between 1 and 100 characters.",
+      });
+    }
+
+    const allowedJobTypes = ["Full-Time", "Internship", "Contract", "Any"];
+    if (preferredJobType !== undefined && !allowedJobTypes.includes(preferredJobType)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid preferred job type.",
+      });
+    }
+
+    const buildUpdateData = () => {
       const updateData = {};
-      if (name) updateData.name = name.trim();
-      if (headline !== undefined) updateData.headline = headline.trim();
-      if (phone !== undefined) updateData.phone = phone.trim();
-      if (location !== undefined) updateData.location = location.trim();
-      if (linkedin !== undefined) updateData.linkedin = linkedin.trim();
-      if (github !== undefined) updateData.github = github.trim();
-      if (portfolio !== undefined) updateData.portfolio = portfolio.trim();
-      if (bio !== undefined) updateData.bio = bio.trim();
+      if (name !== undefined) updateData.name = String(name).trim();
+      if (headline !== undefined) updateData.headline = String(headline).trim();
+      if (phone !== undefined) updateData.phone = String(phone).trim();
+      if (location !== undefined) updateData.location = String(location).trim();
+      if (linkedin !== undefined) updateData.linkedin = String(linkedin).trim();
+      if (github !== undefined) updateData.github = String(github).trim();
+      if (portfolio !== undefined) updateData.portfolio = String(portfolio).trim();
+      if (bio !== undefined) updateData.bio = String(bio).trim();
       if (skills !== undefined) updateData.skills = Array.isArray(skills) ? skills : [];
       if (education !== undefined) updateData.education = Array.isArray(education) ? education : [];
+      if (projects !== undefined) updateData.projects = Array.isArray(projects) ? projects : [];
+      if (experience !== undefined) updateData.experience = Array.isArray(experience) ? experience : [];
+      if (certifications !== undefined) {
+        updateData.certifications = Array.isArray(certifications) ? certifications : [];
+      }
+      if (preferredLocations !== undefined) {
+        updateData.preferredLocations = Array.isArray(preferredLocations) ? preferredLocations : [];
+      }
+      if (preferredJobType !== undefined) updateData.preferredJobType = preferredJobType;
+      if (expectedSalary !== undefined) updateData.expectedSalary = String(expectedSalary).trim();
       if (resumeId !== undefined) updateData.resumeId = resumeId;
+      return updateData;
+    };
 
+    const updateData = buildUpdateData();
+
+    if (User.db?.readyState === 1) {
       const updatedUser = await User.findByIdAndUpdate(
         userId,
         { $set: updateData },
@@ -292,29 +337,18 @@ export const updateProfile = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: "Profile updated successfully.",
-        user: updatedUser,
+        user: sanitizeUser(updatedUser),
       });
     }
 
-    // In-memory fallback
+    // In-memory fallback (never leak password hash)
     const userEmail = req.user?.email;
     let memUser = inMemoryUsers.get(userEmail);
     if (!memUser) {
       memUser = { ...req.user };
     }
 
-    if (name) memUser.name = name.trim();
-    if (headline !== undefined) memUser.headline = headline.trim();
-    if (phone !== undefined) memUser.phone = phone.trim();
-    if (location !== undefined) memUser.location = location.trim();
-    if (linkedin !== undefined) memUser.linkedin = linkedin.trim();
-    if (github !== undefined) memUser.github = github.trim();
-    if (portfolio !== undefined) memUser.portfolio = portfolio.trim();
-    if (bio !== undefined) memUser.bio = bio.trim();
-    if (skills !== undefined) memUser.skills = Array.isArray(skills) ? skills : [];
-    if (education !== undefined) memUser.education = Array.isArray(education) ? education : [];
-    if (resumeId !== undefined) memUser.resumeId = resumeId;
-    memUser.updatedAt = new Date().toISOString();
+    Object.assign(memUser, updateData, { updatedAt: new Date().toISOString() });
 
     if (userEmail) {
       inMemoryUsers.set(userEmail, memUser);
@@ -323,7 +357,7 @@ export const updateProfile = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Profile updated successfully.",
-      user: memUser,
+      user: sanitizeUser(memUser),
     });
   } catch (error) {
     console.error("Update Profile Error:", error);

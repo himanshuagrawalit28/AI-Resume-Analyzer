@@ -69,8 +69,52 @@ const userSchema = new mongoose.Schema(
         degree: String,
         fieldOfStudy: String,
         graduationYear: Number,
+        score: {
+          type: String,
+          default: "",
+        },
       },
     ],
+    projects: [
+      {
+        title: { type: String, default: "" },
+        techStack: { type: String, default: "" },
+        link: { type: String, default: "" },
+        description: { type: String, default: "" },
+      },
+    ],
+    experience: [
+      {
+        role: { type: String, default: "" },
+        company: { type: String, default: "" },
+        location: { type: String, default: "" },
+        startDate: { type: String, default: "" },
+        endDate: { type: String, default: "" },
+        isInternship: { type: Boolean, default: false },
+        description: { type: String, default: "" },
+      },
+    ],
+    certifications: [
+      {
+        name: { type: String, default: "" },
+        issuer: { type: String, default: "" },
+        year: { type: String, default: "" },
+        link: { type: String, default: "" },
+      },
+    ],
+    preferredLocations: {
+      type: [String],
+      default: [],
+    },
+    preferredJobType: {
+      type: String,
+      enum: ["Full-Time", "Internship", "Contract", "Any"],
+      default: "Any",
+    },
+    expectedSalary: {
+      type: String,
+      default: "",
+    },
     resumeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Resume",

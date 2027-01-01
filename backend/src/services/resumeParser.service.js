@@ -66,8 +66,10 @@ export const parsePdfBuffer = async (buffer) => {
   let parser;
   try {
     parser = new PDFParse({ data: buffer });
-    const textResult = await parser.getText();
-    const infoResult = await parser.getInfo({ parsePageInfo: true }).catch(() => ({ total: 1 }));
+    const [textResult, infoResult] = await Promise.all([
+      parser.getText(),
+      parser.getInfo({ parsePageInfo: true }).catch(() => ({ total: 1 })),
+    ]);
 
     const rawText = textResult.text || "";
     const cleanText = rawText.replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").trim();

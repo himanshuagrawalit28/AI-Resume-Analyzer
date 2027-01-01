@@ -279,6 +279,8 @@ export default function App() {
             {activeTab === "jobs" && (
               <JobsAndInternships
                 activeJob={activeJob}
+                activeResume={activeResume}
+                latestAnalysis={latestAnalysis}
                 onSelectTargetJob={(job) => {
                   setActiveJob(job);
                   navigateToTab("analysis"); // switch to analysis view with this job
@@ -286,16 +288,22 @@ export default function App() {
               />
             )}
 
-            {/* TAB 3: RESUME / CV TEMPLATES */}
-            {activeTab === "templates" && <ResumeTemplates />}
+            {/* TAB 3: RESUME / CV TEMPLATES & BUILDER */}
+            {activeTab === "templates" && (
+              <ResumeTemplates currentUser={currentUser} activeResume={activeResume} />
+            )}
 
             {/* TAB 4: DASHBOARD & ANALYTICS */}
-            {activeTab === "analytics" && <AnalyticsDashboard />}
+            {activeTab === "analytics" && (
+              <AnalyticsDashboard onNavigateToAnalyzer={() => navigateToTab("analysis")} />
+            )}
 
             {/* TAB 5: MY PROFILE PAGE */}
             {activeTab === "profile" && (
               <UserProfile
                 currentUser={currentUser}
+                activeResume={activeResume}
+                onMasterResumeUploaded={(resume) => setActiveResume(resume)}
                 onProfileUpdated={(updatedUser) => setCurrentUser(updatedUser)}
               />
             )}

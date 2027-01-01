@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   User,
   Mail,
@@ -13,134 +13,197 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
-  Tag,
   Plus,
-  X,
+  Trash2,
   UploadCloud,
-  Sparkles,
+  FolderGit2,
+  Award,
+  IndianRupee,
+  ShieldCheck,
+  RefreshCw,
 } from "lucide-react";
+import {
+  validateProfileForm,
+  calculateProfileCompletion,
+} from "../utils/profileHelper";
 
-export const UserProfile = ({ currentUser, onProfileUpdated }) => {
-  const [formData, setFormData] = useState({
-    name: currentUser?.name || "",
-    email: currentUser?.email || "",
-    headline: currentUser?.headline || "",
-    phone: currentUser?.phone || "",
-    location: currentUser?.location || "",
-    linkedin: currentUser?.linkedin || "",
-    github: currentUser?.github || "",
-    portfolio: currentUser?.portfolio || "",
-    bio: currentUser?.bio || "",
-    skills: currentUser?.skills || ["JavaScript", "React", "Node.js"],
-    education: currentUser?.education || [
-      {
-        institution: "State University",
-        degree: "Bachelor of Science",
-        fieldOfStudy: "Computer Science",
-        graduationYear: 2025,
-      },
-    ],
-  });
+const normalizeUserToForm = (user) => ({
+  name: user?.name || "",
+  email: user?.email || "",
+  headline: user?.headline || "",
+  phone: user?.phone || "",
+  location: user?.location || "",
+  linkedin: user?.linkedin || "",
+  github: user?.github || "",
+  portfolio: user?.portfolio || "",
+  bio: user?.bio || "",
+  skills: Array.isArray(user?.skills) ? user.skills : [],
+  education: Array.isArray(user?.education) ? user.education : [],
+  projects: Array.isArray(user?.projects) ? user.projects : [],
+  experience: Array.isArray(user?.experience) ? user.experience : [],
+  certifications: Array.isArray(user?.certifications) ? user.certifications : [],
+  preferredLocations: Array.isArray(user?.preferredLocations) ? user.preferredLocations : [],
+  preferredJobType: user?.preferredJobType || "Any",
+  expectedSalary: user?.expectedSalary || "",
+  resumeId: user?.resumeId || null,
+});
 
+export const UserProfile = ({
+  currentUser,
+  activeResume = null,
+  onMasterResumeUploaded,
+  onProfileUpdated,
+}) => {
+  const [formData, setFormData] = useState(() => normalizeUserToForm(currentUser));
   const [newSkill, setNewSkill] = useState("");
+  const [newPrefLocation, setNewPrefLocation] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [validationErrors, setValidationErrors] = useState([]);
   const [error, setError] = useState(null);
 
-  // Resume upload state within profile
-  const [resumeFile, setResumeFile] = useState(null);
+  // Master resume upload state
   const [uploadingResume, setUploadingResume] = useState(false);
-  const [uploadedResumeInfo, setUploadedResumeInfo] = useState(null);
+  const [uploadedResumeInfo, setUploadedResumeInfo] = useState(activeResume);
+
+  // Fetch latest persisted profile from backend on mount (strictly authenticated /me)
+  useEffect(() => {
+    const token = localStorage.getItem("resume_analyzer_token");
+    if (!token) return;
+    const apiUrl = import.meta.env.VITE_API_URL || "/api";
+
+    fetch(`${apiUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          setFormData(normalizeUserToForm(data.user));
+          localStorage.setItem("resume_analyzer_user", JSON.stringify(data.user));
+          if (onProfileUpdated) onProfileUpdated(data.user);
+        }
+      })
+      .catch(() => {
+        // Keep current local user data
+      });
+  }, []);
 
   useEffect(() => {
-    if (currentUser) {
-      setFormData((prev) => ({
-        ...prev,
-        name: currentUser.name || prev.name,
-        email: currentUser.email || prev.email,
-        headline: currentUser.headline || prev.headline,
-        phone: currentUser.phone || prev.phone,
-        location: currentUser.location || prev.location,
-        linkedin: currentUser.linkedin || prev.linkedin,
-        github: currentUser.github || prev.github,
-        portfolio: currentUser.portfolio || prev.portfolio,
-        bio: currentUser.bio || prev.bio,
-        skills: currentUser.skills?.length > 0 ? currentUser.skills : prev.skills,
-        education: currentUser.education?.length > 0 ? currentUser.education : prev.education,
-      }));
-    }
-  }, [currentUser]);
+    if (activeResume) setUploadedResumeInfo(activeResume);
+  }, [activeResume]);
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const hasMasterResume = Boolean(
+    uploadedResumeInfo?.fileName || activeResume?.fileName || formData.resumeId
+  );
+
+  const completion = useMemo(
+    () => calculateProfileCompletion(formData, hasMasterResume),
+    [formData, hasMasterResume]
+  );
+
+  const markDirty = () => {
     setSaveSuccess(false);
     setError(null);
+    setValidationErrors([]);
   };
 
-  const handleEducationChange = (index, field, value) => {
-    const updated = [...formData.education];
-    updated[index] = { ...updated[index], [field]: value };
-    setFormData({ ...formData, education: updated });
-    setSaveSuccess(false);
+  const handleChange = (e) => {
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    markDirty();
   };
 
-  const handleAddEducation = () => {
-    setFormData({
-      ...formData,
-      education: [
-        ...formData.education,
-        {
-          institution: "",
-          degree: "",
-          fieldOfStudy: "",
-          graduationYear: new Date().getFullYear(),
-        },
-      ],
+  // Array section helpers (add / edit / delete)
+  const addItem = (key, template) => {
+    setFormData((prev) => ({ ...prev, [key]: [...prev[key], template] }));
+    markDirty();
+  };
+
+  const updateItem = (key, index, field, value) => {
+    setFormData((prev) => {
+      const updated = [...prev[key]];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, [key]: updated };
     });
+    markDirty();
   };
 
-  const handleRemoveEducation = (index) => {
-    const updated = formData.education.filter((_, i) => i !== index);
-    setFormData({ ...formData, education: updated });
+  const removeItem = (key, index) => {
+    setFormData((prev) => ({
+      ...prev,
+      [key]: prev[key].filter((_, i) => i !== index),
+    }));
+    markDirty();
   };
 
+  // Skills
   const handleAddSkill = (e) => {
     e.preventDefault();
     if (!newSkill.trim()) return;
-    if (!formData.skills.includes(newSkill.trim())) {
-      setFormData({
-        ...formData,
-        skills: [...formData.skills, newSkill.trim()],
-      });
-    }
+    const parts = newSkill
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setFormData((prev) => ({
+      ...prev,
+      skills: Array.from(new Set([...prev.skills, ...parts])),
+    }));
     setNewSkill("");
-    setSaveSuccess(false);
+    markDirty();
   };
 
   const handleRemoveSkill = (skillToRemove) => {
-    setFormData({
-      ...formData,
-      skills: formData.skills.filter((s) => s !== skillToRemove),
-    });
-    setSaveSuccess(false);
+    setFormData((prev) => ({
+      ...prev,
+      skills: prev.skills.filter((s) => s !== skillToRemove),
+    }));
+    markDirty();
   };
 
+  // Preferred locations
+  const handleAddPrefLocation = (e) => {
+    e.preventDefault();
+    if (!newPrefLocation.trim()) return;
+    const parts = newPrefLocation
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setFormData((prev) => ({
+      ...prev,
+      preferredLocations: Array.from(new Set([...prev.preferredLocations, ...parts])),
+    }));
+    setNewPrefLocation("");
+    markDirty();
+  };
+
+  const handleRemovePrefLocation = (loc) => {
+    setFormData((prev) => ({
+      ...prev,
+      preferredLocations: prev.preferredLocations.filter((l) => l !== loc),
+    }));
+    markDirty();
+  };
+
+  // Master Resume Upload / Replace
   const handleResumeUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      setError("Please select a valid PDF file.");
+      setError("Please select a valid PDF file (.pdf).");
       return;
     }
 
-    setResumeFile(file);
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setError("Resume PDF must be non-empty and under 5 MB.");
+      return;
+    }
+
     setUploadingResume(true);
     setError(null);
 
     const token = localStorage.getItem("resume_analyzer_token");
-    const formDataUpload = new FormData();
-    formDataUpload.append("resume", file);
+    const uploadBody = new FormData();
+    uploadBody.append("resume", file);
 
     const apiUrl = import.meta.env.VITE_API_URL || "/api";
 
@@ -148,55 +211,87 @@ export const UserProfile = ({ currentUser, onProfileUpdated }) => {
       const res = await fetch(`${apiUrl}/resumes/upload`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
-        body: formDataUpload,
+        body: uploadBody,
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to upload resume.");
 
-      setUploadedResumeInfo(data.resume);
+      const enrichedResume = {
+        ...data.resume,
+        pageCount: data.meta?.pageCount || 1,
+        wordCount: data.meta?.wordCount || null,
+        meta: data.meta || null,
+      };
 
-      // Auto-merge newly detected skills into profile
-      if (data.resume?.skills?.length > 0) {
-        const mergedSkills = Array.from(
-          new Set([...formData.skills, ...data.resume.skills])
-        );
-        setFormData((prev) => ({ ...prev, skills: mergedSkills }));
+      setUploadedResumeInfo(enrichedResume);
+      if (onMasterResumeUploaded) {
+        onMasterResumeUploaded(enrichedResume);
       }
+
+      // Attach resumeId & merge detected skills into profile
+      setFormData((prev) => ({
+        ...prev,
+        resumeId: data.resume?._id || prev.resumeId,
+        skills:
+          data.resume?.skills?.length > 0
+            ? Array.from(new Set([...prev.skills, ...data.resume.skills]))
+            : prev.skills,
+      }));
+      setSaveSuccess(false);
     } catch (err) {
       setError(err.message);
     } finally {
       setUploadingResume(false);
+      e.target.value = "";
     }
   };
 
+  // Save entire profile to existing database endpoint
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    const errs = validateProfileForm(formData);
+    if (errs.length > 0) {
+      setValidationErrors(errs);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     setSaving(true);
     setError(null);
+    setValidationErrors([]);
     setSaveSuccess(false);
 
     const token = localStorage.getItem("resume_analyzer_token");
     const apiUrl = import.meta.env.VITE_API_URL || "/api";
 
     try {
+      const payload = {
+        ...formData,
+        education: formData.education.map((edu) => ({
+          ...edu,
+          graduationYear: edu.graduationYear ? Number(edu.graduationYear) : undefined,
+        })),
+      };
+
       const res = await fetch(`${apiUrl}/auth/profile`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to save profile.");
 
       localStorage.setItem("resume_analyzer_user", JSON.stringify(data.user));
+      setFormData(normalizeUserToForm(data.user));
       if (onProfileUpdated) onProfileUpdated(data.user);
 
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      setTimeout(() => setSaveSuccess(false), 3500);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -205,60 +300,152 @@ export const UserProfile = ({ currentUser, onProfileUpdated }) => {
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6 text-left animate-in fade-in duration-300">
-      {/* Top Banner Header */}
-      <div className="bg-slate-900/80 border border-slate-800 backdrop-blur-md rounded-2xl p-6 shadow-2xl">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5 mb-6">
-          <div className="flex items-center space-x-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center font-extrabold text-white text-xl shadow-lg shadow-indigo-500/20 uppercase">
+    <div className="w-full max-w-4xl mx-auto space-y-6 text-left">
+      <div className="bg-slate-900/80 border border-slate-800 backdrop-blur-md rounded-2xl p-4 sm:p-6 shadow-2xl">
+        {/* Top Profile Header + Save CTA */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5 mb-5">
+          <div className="flex items-center space-x-3.5 min-w-0">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center font-extrabold text-white text-xl shadow-lg shadow-indigo-500/20 uppercase flex-shrink-0">
               {formData.name ? formData.name.charAt(0) : "U"}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-slate-100">{formData.name || "Candidate Profile"}</h2>
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                  {currentUser?.role || "user"}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-slate-100 truncate">
+                  {formData.name || "My Profile"}
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                  <ShieldCheck className="w-3 h-3" />
+                  Private
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {formData.headline || "Configure your personal information, resume document, and educational credentials"}
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
+                {formData.headline || "Saved data automatically syncs to Resume Builder & Resume Analysis"}
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={saving}
-            className="py-2.5 px-5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+            className="py-2.5 px-5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer flex-shrink-0"
           >
-            <Save className="w-4 h-4" />
-            <span>{saving ? "Saving Changes..." : "Save Profile"}</span>
+            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>{saving ? "Saving..." : "Save Profile"}</span>
           </button>
         </div>
 
+        {/* Profile Completion Bar */}
+        <div className="mb-6 p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-200">
+              Profile Completion ({completion.completed}/{completion.total} sections)
+            </span>
+            <span
+              className={`font-mono font-bold ${
+                completion.percentage >= 80
+                  ? "text-emerald-400"
+                  : completion.percentage >= 50
+                  ? "text-amber-400"
+                  : "text-indigo-400"
+              }`}
+            >
+              {completion.percentage}%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 transition-all duration-500 rounded-full"
+              style={{ width: `${completion.percentage}%` }}
+            />
+          </div>
+          {completion.missing.length > 0 && (
+            <p className="text-[11px] text-slate-400">
+              Still to complete:{" "}
+              <span className="text-slate-300">{completion.missing.join(", ")}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Status Alerts */}
         {saveSuccess && (
-          <div className="mb-6 p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-300 flex items-center gap-2">
+          <div className="mb-5 p-3.5 bg-emerald-500/10 border border-emerald-500/25 rounded-xl text-xs text-emerald-300 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
-            <span>Profile and resume information updated successfully!</span>
+            <span>Profile saved securely! It is now ready to reuse in Resume Builder & Analysis.</span>
+          </div>
+        )}
+
+        {validationErrors.length > 0 && (
+          <div
+            role="alert"
+            className="mb-5 p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 space-y-1"
+          >
+            <div className="font-bold flex items-center gap-1.5 text-amber-300">
+              <AlertCircle className="w-4 h-4" />
+              <span>Please fix the following before saving:</span>
+            </div>
+            <ul className="list-disc list-inside pl-1 space-y-0.5">
+              {validationErrors.map((err, i) => (
+                <li key={i}>{err}</li>
+              ))}
+            </ul>
           </div>
         )}
 
         {error && (
-          <div className="mb-6 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+          <div
+            role="alert"
+            className="mb-5 p-3.5 bg-rose-500/10 border border-rose-500/25 rounded-xl text-xs text-rose-300 flex items-center gap-2"
+          >
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* SECTION 1: PERSONAL INFORMATION */}
-          <div className="space-y-4">
+          {/* Master Resume Upload / Replace */}
+          <div className="p-4 bg-slate-950/50 border border-slate-800 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="p-2.5 bg-violet-500/10 border border-violet-500/20 rounded-xl text-violet-400 flex-shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-semibold text-slate-200 truncate">
+                  {uploadedResumeInfo?.fileName || "Master Resume (PDF)"}
+                </h4>
+                <p className="text-xs text-slate-400">
+                  {uploadedResumeInfo?.skills?.length
+                    ? `${uploadedResumeInfo.skills.length} skills extracted • Shared with Resume Analysis & Builder`
+                    : hasMasterResume
+                    ? "Master resume linked to your account • Upload a new PDF to replace"
+                    : "Upload your primary resume PDF (max 5 MB) to reuse across all tools"}
+                </p>
+              </div>
+            </div>
+
+            <label className="py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 border border-slate-700 flex-shrink-0">
+              {uploadingResume ? (
+                <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
+              ) : (
+                <UploadCloud className="w-4 h-4 text-indigo-400" />
+              )}
+              <span>{uploadingResume ? "Uploading..." : hasMasterResume ? "Replace PDF" : "Upload PDF"}</span>
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handleResumeUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {/* 1. Personal Information */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
             <h3 className="text-xs font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
               <User className="w-4 h-4 text-indigo-400" />
               <span>1. Personal Information</span>
             </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Full Name *</label>
                 <input
@@ -267,11 +454,10 @@ export const UserProfile = ({ currentUser, onProfileUpdated }) => {
                   value={formData.name}
                   onChange={handleChange}
                   required
-                  placeholder="e.g. Jane Doe"
+                  placeholder="Your full name"
                   className="w-full px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>
-
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Professional Headline</label>
                 <input
@@ -283,313 +469,568 @@ export const UserProfile = ({ currentUser, onProfileUpdated }) => {
                   className="w-full px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Professional Bio / Summary</label>
-              <textarea
-                name="bio"
-                value={formData.bio}
-                onChange={handleChange}
-                rows={3}
-                placeholder="Brief executive summary of your experience, key achievements, and career objectives..."
-                className="w-full px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-          </div>
-
-          {/* SECTION 2: MASTER RESUME UPLOAD */}
-          <div className="space-y-4 border-t border-slate-800/80 pt-5">
-            <h3 className="text-xs font-semibold text-violet-300 uppercase tracking-wider flex items-center gap-1.5">
-              <UploadCloud className="w-4 h-4 text-violet-400" />
-              <span>2. Master Resume Document</span>
-            </h3>
-
-            <div className="p-4 bg-slate-950/40 border border-slate-800 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center space-x-3">
-                <div className="p-2.5 bg-violet-500/10 border border-violet-500/20 rounded-xl text-violet-400">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-slate-200">
-                    {uploadedResumeInfo?.fileName || resumeFile?.name || "No Master Resume Uploaded"}
-                  </h4>
-                  <p className="text-xs text-slate-400">
-                    {uploadedResumeInfo
-                      ? `Extracted ${(uploadedResumeInfo.skills || []).length} technical skills • Ready for ATS matching`
-                      : "Attach your primary resume (PDF, max 5MB)"}
-                  </p>
-                </div>
-              </div>
-
-              <label className="py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border border-slate-700">
-                <UploadCloud className="w-4 h-4 text-indigo-400" />
-                <span>{uploadingResume ? "Parsing PDF..." : "Upload / Replace PDF"}</span>
-                <input
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  onChange={handleResumeUpload}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* SECTION 3: CONTACT & LINKS */}
-          <div className="space-y-4 border-t border-slate-800/80 pt-5">
-            <h3 className="text-xs font-semibold text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Mail className="w-4 h-4 text-blue-400" />
-              <span>3. Contact & Social Profiles</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Email (Account)</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                   <input
                     type="email"
-                    name="email"
                     value={formData.email}
                     disabled
-                    className="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm text-slate-400 cursor-not-allowed font-mono text-xs"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-950/30 border border-slate-800/70 rounded-xl text-sm text-slate-400 cursor-not-allowed"
                   />
                 </div>
               </div>
-
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Phone Number</label>
                 <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                   <input
-                    type="tel"
+                    type="text"
                     name="phone"
                     value={formData.phone}
                     onChange={handleChange}
-                    placeholder="+1 (555) 123-4567"
+                    placeholder="+91 98765 43210"
                     className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Location (City, Country)</label>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-300 mb-1">Current Location</label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <MapPin className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                   <input
                     type="text"
                     name="location"
                     value={formData.location}
                     onChange={handleChange}
-                    placeholder="San Francisco, CA"
+                    placeholder="e.g. Bengaluru, India"
                     className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
             </div>
+          </section>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">LinkedIn URL</label>
-                <div className="relative">
-                  <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="url"
-                    name="linkedin"
-                    value={formData.linkedin}
-                    onChange={handleChange}
-                    placeholder="https://linkedin.com/in/username"
-                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-xs"
-                  />
-                </div>
-              </div>
+          {/* 2. Professional Summary */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <h3 className="text-xs font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+              <FileText className="w-4 h-4 text-indigo-400" />
+              <span>2. Professional Summary</span>
+            </h3>
+            <textarea
+              name="bio"
+              value={formData.bio}
+              onChange={handleChange}
+              rows={3}
+              placeholder="Write a concise 2–3 sentence summary of your skills, impact, and target roles..."
+              className="w-full px-3.5 py-2.5 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 dark-scrollbar"
+            />
+          </section>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">GitHub URL</label>
-                <div className="relative">
-                  <Code2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="url"
-                    name="github"
-                    value={formData.github}
-                    onChange={handleChange}
-                    placeholder="https://github.com/username"
-                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Portfolio / Website</label>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="url"
-                    name="portfolio"
-                    value={formData.portfolio}
-                    onChange={handleChange}
-                    placeholder="https://janedoe.dev"
-                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 4: EDUCATIONAL CREDENTIALS */}
-          <div className="space-y-4 border-t border-slate-800/80 pt-5">
+          {/* 3. Education */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4 text-emerald-400" />
-                <span>4. Educational Background</span>
+                <span>3. Education ({formData.education.length})</span>
               </h3>
               <button
                 type="button"
-                onClick={handleAddEducation}
-                className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer font-medium"
+                onClick={() =>
+                  addItem("education", {
+                    institution: "",
+                    degree: "",
+                    fieldOfStudy: "",
+                    graduationYear: new Date().getFullYear(),
+                    score: "",
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Degree / Institution</span>
+                <Plus className="w-3.5 h-3.5" /> Add
               </button>
             </div>
-
-            <div className="space-y-3">
-              {formData.education.map((edu, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 bg-slate-950/40 border border-slate-800 rounded-xl space-y-3 relative"
-                >
-                  {formData.education.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveEducation(idx)}
-                      className="absolute right-3 top-3 text-slate-500 hover:text-rose-400 transition-colors"
-                      title="Remove Degree"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Institution / University
-                      </label>
-                      <input
-                        type="text"
-                        value={edu.institution}
-                        onChange={(e) => handleEducationChange(idx, "institution", e.target.value)}
-                        placeholder="e.g. Stanford University"
-                        className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Degree Level
-                      </label>
-                      <input
-                        type="text"
-                        value={edu.degree}
-                        onChange={(e) => handleEducationChange(idx, "degree", e.target.value)}
-                        placeholder="e.g. Bachelor of Science"
-                        className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Major / Field of Study
-                      </label>
-                      <input
-                        type="text"
-                        value={edu.fieldOfStudy}
-                        onChange={(e) => handleEducationChange(idx, "fieldOfStudy", e.target.value)}
-                        placeholder="e.g. Computer Science & Software Engineering"
-                        className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Graduation Year
-                      </label>
-                      <input
-                        type="number"
-                        value={edu.graduationYear}
-                        onChange={(e) => handleEducationChange(idx, "graduationYear", e.target.value)}
-                        placeholder="2025"
-                        className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
+            {formData.education.map((edu, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-slate-950/50 border border-slate-800 space-y-2.5"
+              >
+                <div className="flex justify-between items-center">
+                  <span className="text-[11px] font-bold text-slate-400">Education #{idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeItem("education", idx)}
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    aria-label="Delete education"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Institution / University"
+                    value={edu.institution || ""}
+                    onChange={(e) => updateItem("education", idx, "institution", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 sm:col-span-2 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Degree (e.g. B.Tech)"
+                    value={edu.degree || ""}
+                    onChange={(e) => updateItem("education", idx, "degree", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Field of Study (e.g. Computer Science)"
+                    value={edu.fieldOfStudy || ""}
+                    onChange={(e) => updateItem("education", idx, "fieldOfStudy", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Graduation Year"
+                    value={edu.graduationYear ?? ""}
+                    onChange={(e) => updateItem("education", idx, "graduationYear", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="CGPA / % (optional)"
+                    value={edu.score || ""}
+                    onChange={(e) => updateItem("education", idx, "score", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            ))}
+          </section>
 
-          {/* SECTION 5: PRIMARY TECHNICAL SKILLS */}
-          <div className="space-y-4 border-t border-slate-800/80 pt-5">
-            <h3 className="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Tag className="w-4 h-4 text-amber-400" />
-              <span>5. Profile Technical Competencies ({formData.skills.length})</span>
+          {/* 4. Technical Skills */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <h3 className="text-xs font-semibold text-violet-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Code2 className="w-4 h-4 text-violet-400" />
+              <span>4. Technical Skills ({formData.skills.length})</span>
             </h3>
-
-            {/* Skill Input */}
             <div className="flex gap-2">
               <input
                 type="text"
                 value={newSkill}
                 onChange={(e) => setNewSkill(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddSkill(e);
-                  }
-                }}
-                placeholder="Type skill name (e.g. Docker, GraphQL, Kubernetes) and press Enter..."
-                className="flex-1 px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                onKeyDown={(e) => e.key === "Enter" && handleAddSkill(e)}
+                placeholder="Add skills (comma-separated, e.g. React, Node.js, Docker)"
+                className="flex-1 px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
               />
               <button
                 type="button"
                 onClick={handleAddSkill}
-                className="py-2 px-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold cursor-pointer"
               >
-                Add Skill
+                Add
               </button>
             </div>
-
-            {/* Skill Pills */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {formData.skills.map((skill, idx) => (
+            <div className="flex flex-wrap gap-2">
+              {formData.skills.map((skill) => (
                 <span
-                  key={idx}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-slate-950 border border-slate-800 text-indigo-300"
+                  key={skill}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 text-xs font-medium"
                 >
                   <span>{skill}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveSkill(skill)}
-                    className="text-slate-500 hover:text-rose-400 transition-colors"
+                    className="hover:text-rose-400 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    ×
                   </button>
                 </span>
               ))}
             </div>
-          </div>
+          </section>
 
-          {/* Bottom Save Action */}
-          <div className="border-t border-slate-800/80 pt-5 flex items-center justify-end gap-3">
+          {/* 5. Projects */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
+                <FolderGit2 className="w-4 h-4 text-blue-400" />
+                <span>5. Projects ({formData.projects.length})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  addItem("projects", { title: "", techStack: "", link: "", description: "" })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add
+              </button>
+            </div>
+            {formData.projects.map((proj, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-slate-950/50 border border-slate-800 space-y-2.5"
+              >
+                <div className="flex justify-between items-center">
+                  <span className="text-[11px] font-bold text-slate-400">Project #{idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeItem("projects", idx)}
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Project Title"
+                  value={proj.title || ""}
+                  onChange={(e) => updateItem("projects", idx, "title", e.target.value)}
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Tech Stack (e.g. React, MongoDB)"
+                    value={proj.techStack || ""}
+                    onChange={(e) => updateItem("projects", idx, "techStack", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="GitHub / Live URL"
+                    value={proj.link || ""}
+                    onChange={(e) => updateItem("projects", idx, "link", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Project description & measurable impact (one bullet per line)..."
+                  value={proj.description || ""}
+                  onChange={(e) => updateItem("projects", idx, "description", e.target.value)}
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500 dark-scrollbar"
+                />
+              </div>
+            ))}
+          </section>
+
+          {/* 6. Work Experience & Internships */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4 text-amber-400" />
+                <span>6. Work Experience & Internships ({formData.experience.length})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  addItem("experience", {
+                    role: "",
+                    company: "",
+                    location: "",
+                    startDate: "",
+                    endDate: "Present",
+                    isInternship: false,
+                    description: "",
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add
+              </button>
+            </div>
+            {formData.experience.map((exp, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-slate-950/50 border border-slate-800 space-y-2.5"
+              >
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-400 cursor-pointer">
+                    <span>Entry #{idx + 1}</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(exp.isInternship)}
+                      onChange={(e) =>
+                        updateItem("experience", idx, "isInternship", e.target.checked)
+                      }
+                      className="rounded border-slate-600"
+                    />
+                    <span className="font-normal text-amber-300">Internship</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => removeItem("experience", idx)}
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Role / Title"
+                    value={exp.role || ""}
+                    onChange={(e) => updateItem("experience", idx, "role", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Company"
+                    value={exp.company || ""}
+                    onChange={(e) => updateItem("experience", idx, "company", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Location"
+                    value={exp.location || ""}
+                    onChange={(e) => updateItem("experience", idx, "location", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Start"
+                      value={exp.startDate || ""}
+                      onChange={(e) => updateItem("experience", idx, "startDate", e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                    <input
+                      type="text"
+                      placeholder="End"
+                      value={exp.endDate || ""}
+                      onChange={(e) => updateItem("experience", idx, "endDate", e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Key achievements & responsibilities (one bullet per line)..."
+                  value={exp.description || ""}
+                  onChange={(e) => updateItem("experience", idx, "description", e.target.value)}
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500 dark-scrollbar"
+                />
+              </div>
+            ))}
+          </section>
+
+          {/* 7. Certifications */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-indigo-400" />
+                <span>7. Certifications ({formData.certifications.length})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  addItem("certifications", { name: "", issuer: "", year: "", link: "" })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add
+              </button>
+            </div>
+            {formData.certifications.map((cert, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-xl bg-slate-950/50 border border-slate-800 space-y-2.5"
+              >
+                <div className="flex justify-between items-center">
+                  <span className="text-[11px] font-bold text-slate-400">
+                    Certification #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeItem("certifications", idx)}
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Certification Name"
+                    value={cert.name || ""}
+                    onChange={(e) => updateItem("certifications", idx, "name", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 sm:col-span-2 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Issuer (e.g. AWS, Google)"
+                    value={cert.issuer || ""}
+                    onChange={(e) => updateItem("certifications", idx, "issuer", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Year (e.g. 2026)"
+                    value={cert.year || ""}
+                    onChange={(e) => updateItem("certifications", idx, "year", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Credential URL (optional)"
+                    value={cert.link || ""}
+                    onChange={(e) => updateItem("certifications", idx, "link", e.target.value)}
+                    className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 sm:col-span-2 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* 8. GitHub, LinkedIn & Portfolio Links */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <h3 className="text-xs font-semibold text-blue-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Link2 className="w-4 h-4 text-blue-400" />
+              <span>8. GitHub, LinkedIn & Portfolio Links</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">GitHub</label>
+                <div className="relative">
+                  <Code2 className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    name="github"
+                    value={formData.github}
+                    onChange={handleChange}
+                    placeholder="github.com/username"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">LinkedIn</label>
+                <div className="relative">
+                  <Link2 className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    name="linkedin"
+                    value={formData.linkedin}
+                    onChange={handleChange}
+                    placeholder="linkedin.com/in/username"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Portfolio Website</label>
+                <div className="relative">
+                  <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    name="portfolio"
+                    value={formData.portfolio}
+                    onChange={handleChange}
+                    placeholder="yourdomain.com"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 9. Preferred Job Locations */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <h3 className="text-xs font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-emerald-400" />
+              <span>9. Preferred Job Locations</span>
+            </h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newPrefLocation}
+                onChange={(e) => setNewPrefLocation(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleAddPrefLocation(e)}
+                placeholder="e.g. Bengaluru, Hyderabad, Remote"
+                className="flex-1 px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={handleAddPrefLocation}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {formData.preferredLocations.map((loc) => (
+                <span
+                  key={loc}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 text-xs font-medium"
+                >
+                  <span>{loc}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePrefLocation(loc)}
+                    className="hover:text-rose-400 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* 10. Preferred Job Type & Expected Salary */}
+          <section className="space-y-3 border-t border-slate-800/80 pt-5">
+            <h3 className="text-xs font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+              <IndianRupee className="w-4 h-4 text-indigo-400" />
+              <span>10. Preferred Job Type & Expected Salary</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Preferred Job Type
+                </label>
+                <select
+                  name="preferredJobType"
+                  value={formData.preferredJobType}
+                  onChange={handleChange}
+                  className="w-full px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Any">Any</option>
+                  <option value="Full-Time">Full-Time</option>
+                  <option value="Internship">Internship</option>
+                  <option value="Contract">Contract</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Expected Salary / Stipend (INR)
+                </label>
+                <input
+                  type="text"
+                  name="expectedSalary"
+                  value={formData.expectedSalary}
+                  onChange={handleChange}
+                  placeholder="e.g. ₹12L – ₹18L / yr or ₹40k / mo"
+                  className="w-full px-3.5 py-2 bg-slate-950/60 border border-slate-800 rounded-xl text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Bottom Save CTA */}
+          <div className="border-t border-slate-800/80 pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              <span>Your profile is private and accessible only to your authenticated account.</span>
+            </p>
             <button
               type="submit"
               disabled={saving}
-              className="py-2.5 px-6 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="py-2.5 px-6 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
-              <Save className="w-4 h-4" />
-              <span>{saving ? "Saving Changes..." : "Save Candidate Profile"}</span>
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              <span>{saving ? "Saving Profile..." : "Save All Changes"}</span>
             </button>
           </div>
         </form>

@@ -23,22 +23,31 @@ export const runAnalysis = async (req, res) => {
     let foundResume = null;
     let foundJob = null;
 
-    // Fetch resume if ID provided
+    // Fetch resume and job in parallel if IDs provided
+    const fetchTasks = [];
+
     if (resumeId) {
       if (Resume.db?.readyState === 1) {
-        foundResume = await Resume.findOne({ _id: resumeId, user: userId });
-        if (foundResume) finalResumeText = foundResume.extractedText || finalResumeText;
+        fetchTasks.push(
+          Resume.findOne({ _id: resumeId, user: userId }).then((doc) => {
+            foundResume = doc;
+            if (doc) finalResumeText = doc.extractedText || finalResumeText;
+          })
+        );
       }
     }
 
-    // Fetch job if ID provided
     if (jobId) {
       if (Job.db?.readyState === 1) {
-        foundJob = await Job.findOne({ _id: jobId, user: userId });
-        if (foundJob) {
-          finalJobDescription = foundJob.description || finalJobDescription;
-          finalJobTitle = foundJob.title || finalJobTitle;
-        }
+        fetchTasks.push(
+          Job.findOne({ _id: jobId, user: userId }).then((doc) => {
+            foundJob = doc;
+            if (doc) {
+              finalJobDescription = doc.description || finalJobDescription;
+              finalJobTitle = doc.title || finalJobTitle;
+            }
+          })
+        );
       } else {
         const memJob = inMemoryJobs.get(jobId);
         if (memJob) {
@@ -46,6 +55,10 @@ export const runAnalysis = async (req, res) => {
           finalJobTitle = memJob.title || finalJobTitle;
         }
       }
+    }
+
+    if (fetchTasks.length > 0) {
+      await Promise.all(fetchTasks);
     }
 
     if (!finalResumeText || !finalJobDescription) {

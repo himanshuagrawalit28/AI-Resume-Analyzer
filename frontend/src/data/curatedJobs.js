@@ -1,87 +1,254 @@
+/**
+ * DEMO / SAMPLE ROLE CATALOG
+ * --------------------------------------------------------------------------
+ * Important: No live third-party job API is configured in this project.
+ * These entries are clearly labeled SAMPLE role profiles with indicative INR
+ * compensation ranges modeled after common tech roles in India.
+ * "applyUrl" values point strictly to genuine official company career portals
+ * where candidates can search current verified openings.
+ */
+
+export const IS_DEMO_JOB_DATA = true;
+
 export const CURATED_LISTINGS = [
   {
-    id: "job_1",
+    id: "demo_job_1",
+    isDemo: true,
     title: "Full-Stack Software Engineer (React / Node)",
-    company: "Google Cloud Ecosystem Partner",
+    company: "Razorpay",
     type: "Full-Time",
-    location: "Remote / Hybrid",
-    stipend: "$95,000 - $130,000",
+    workMode: "Hybrid",
+    location: "Bengaluru, India",
+    city: "Bengaluru",
+    experienceLevel: "Mid",
+    currency: "INR",
+    salaryMin: 1600000,
+    salaryMax: 2800000,
+    stipend: "₹16L – ₹28L / yr",
+    postedDate: "2026-12-29",
+    applyUrl: "https://razorpay.com/jobs/",
     tags: ["React", "Node.js", "TypeScript", "MongoDB", "REST API", "Docker", "Git"],
-    description: `Join our engineering team to build scalable full-stack web applications.
-Responsibilities:
-- Build modern responsive frontends with React, Vite, and Tailwind CSS.
-- Develop robust RESTful APIs in Node.js and Express.
-- Work with MongoDB database schemas and cloud deployment pipelines.
-Required Skills: React, Node.js, TypeScript, MongoDB, Docker, Git.`,
+    description:
+      "Sample role profile representing a typical Full-Stack Software Engineer position building scalable fintech dashboards and resilient APIs in India.",
+    responsibilities: [
+      "Build responsive, accessible web interfaces using React, TypeScript, and modern CSS tooling.",
+      "Design and maintain scalable RESTful APIs with Node.js and Express.",
+      "Model and optimize database queries across MongoDB and relational stores.",
+      "Collaborate with product and DevOps teams to ship containerized services via Docker and CI/CD.",
+    ],
+    requirements: [
+      "2–4 years of hands-on full-stack experience with React and Node.js.",
+      "Strong fundamentals in JavaScript/TypeScript, REST APIs, and Git workflows.",
+      "Working knowledge of MongoDB or PostgreSQL schema design and performance tuning.",
+      "Familiarity with Docker, automated testing, and cloud deployments.",
+    ],
+    benefits: [
+      "Indicative INR compensation benchmark (check official portal for live offer details).",
+      "Hybrid work flexibility, health insurance, and learning stipend (typical benefit profile).",
+    ],
   },
   {
-    id: "intern_1",
+    id: "demo_intern_1",
+    isDemo: true,
     title: "AI & Machine Learning Engineering Intern",
-    company: "DeepMind Collaborative Labs",
+    company: "Google",
     type: "Internship",
-    location: "Remote",
-    stipend: "$45 / hr",
+    workMode: "Hybrid",
+    location: "Bengaluru, India",
+    city: "Bengaluru",
+    experienceLevel: "Internship",
+    currency: "INR",
+    salaryMin: 50000,
+    salaryMax: 80000,
+    stipend: "₹50,000 – ₹80,000 / mo",
+    postedDate: "2026-12-30",
+    applyUrl: "https://www.google.com/about/careers/applications/jobs/results/?location=India",
     tags: ["Python", "Gemini", "LLM", "PyTorch", "FastAPI", "Git", "REST API"],
-    description: `Summer Internship focused on building generative AI applications using the Google Gemini API.
-Responsibilities:
-- Integrate multimodal Gemini models into production microservices.
-- Develop retrieval-augmented generation (RAG) pipelines.
-- Evaluate prompt performance and model latency.
-Required Skills: Python, Gemini, Machine Learning, Git, REST API.`,
+    description:
+      "Sample internship profile modeled after AI/ML engineering internships in India focusing on generative AI and production NLP/LLM workflows.",
+    responsibilities: [
+      "Prototype and evaluate generative AI features using Gemini or equivalent LLM APIs.",
+      "Build clean Python/FastAPI microservices to serve inference and RAG pipelines.",
+      "Measure prompt accuracy, response latency, and safety across benchmark datasets.",
+    ],
+    requirements: [
+      "Pursuing B.Tech/M.Tech/MS in Computer Science or a related quantitative discipline.",
+      "Strong coding fundamentals in Python, data structures, and Git.",
+      "Hands-on coursework or projects involving PyTorch, NLP, or REST APIs.",
+    ],
+    benefits: [
+      "Indicative monthly INR stipend range for sample comparison.",
+      "Mentorship from senior engineers and potential pre-placement review.",
+    ],
   },
   {
-    id: "job_2",
-    title: "Frontend Architect & Design Systems Lead",
-    company: "Vercel Ecosystem Labs",
+    id: "demo_job_2",
+    isDemo: true,
+    title: "Frontend Software Engineer (React / Next.js)",
+    company: "Atlassian",
     type: "Full-Time",
-    location: "Bengaluru / Remote",
-    stipend: "$110,000 - $145,000",
+    workMode: "Remote",
+    location: "Remote (India)",
+    city: "Remote",
+    experienceLevel: "Senior",
+    currency: "INR",
+    salaryMin: 2400000,
+    salaryMax: 4200000,
+    stipend: "₹24L – ₹42L / yr",
+    postedDate: "2026-12-27",
+    applyUrl: "https://www.atlassian.com/company/careers/all-jobs",
     tags: ["React", "Next.js", "JavaScript", "TypeScript", "Tailwind CSS", "Jest"],
-    description: `Lead frontend architecture for high-traffic customer interfaces.
-Responsibilities:
-- Optimize web performance, Core Web Vitals, and accessibility.
-- Maintain reusable component systems in React and Tailwind CSS.
-Required Skills: React, Next.js, JavaScript, TypeScript, Tailwind CSS, Jest.`,
+    description:
+      "Sample role profile representing a Senior Frontend Engineer owning design systems, performance optimization, and customer-facing React applications.",
+    responsibilities: [
+      "Architect reusable, accessible component libraries in React, Next.js, and TypeScript.",
+      "Improve Core Web Vitals, bundle sizes, and rendering performance at scale.",
+      "Write reliable unit and integration test suites using Jest and modern testing tools.",
+    ],
+    requirements: [
+      "4+ years of production experience building complex SPAs/SSR apps with React and TypeScript.",
+      "Deep understanding of browser rendering, state management, and CSS architecture.",
+      "Experience mentoring peers and leading frontend technical reviews.",
+    ],
+    benefits: [
+      "Indicative remote-first India INR compensation benchmark.",
+      "Distributed team collaboration culture and home-office setup allowance.",
+    ],
   },
   {
-    id: "intern_2",
+    id: "demo_intern_2",
+    isDemo: true,
     title: "Cloud & DevOps Engineering Intern",
-    company: "CloudScale Technologies",
+    company: "Microsoft",
     type: "Internship",
-    location: "Remote",
-    stipend: "$38 / hr",
+    workMode: "On-site",
+    location: "Hyderabad, India",
+    city: "Hyderabad",
+    experienceLevel: "Internship",
+    currency: "INR",
+    salaryMin: 35000,
+    salaryMax: 60000,
+    stipend: "₹35,000 – ₹60,000 / mo",
+    postedDate: "2026-12-28",
+    applyUrl: "https://jobs.careers.microsoft.com/global/en/search?lc=India",
     tags: ["Docker", "Kubernetes", "AWS", "CI/CD", "Linux", "Git"],
-    description: `Gain hands-on experience orchestrating containers, automating CI/CD pipelines, and managing cloud infrastructure on AWS.
-Required Skills: Docker, AWS, Linux, GitHub Actions, Git.`,
+    description:
+      "Sample internship profile covering container orchestration, CI/CD automation, observability, and cloud infrastructure engineering.",
+    responsibilities: [
+      "Containerize internal services using Docker and assist with Kubernetes manifests.",
+      "Automate build, lint, and deployment workflows using CI/CD pipelines.",
+      "Troubleshoot Linux environments, networking rules, and cloud service metrics.",
+    ],
+    requirements: [
+      "Solid foundations in Linux CLI, Git, and computer networking.",
+      "Exposure to Docker, cloud platforms (AWS/Azure/GCP), and scripting (Bash/Python).",
+      "Strong problem-solving attitude and willingness to document runbooks.",
+    ],
+    benefits: [
+      "Indicative INR internship stipend benchmark.",
+      "On-site campus collaboration with cloud infrastructure teams.",
+    ],
   },
   {
-    id: "job_3",
+    id: "demo_job_3",
+    isDemo: true,
     title: "Backend Node.js & API Engineer",
-    company: "FinStack Global",
+    company: "Postman",
     type: "Full-Time",
-    location: "Hyderabad / Hybrid",
-    stipend: "$85,000 - $120,000",
+    workMode: "Hybrid",
+    location: "Pune, India",
+    city: "Pune",
+    experienceLevel: "Entry",
+    currency: "INR",
+    salaryMin: 900000,
+    salaryMax: 1600000,
+    stipend: "₹9L – ₹16L / yr",
+    postedDate: "2026-12-31",
+    applyUrl: "https://www.postman.com/company/careers/open-positions/",
     tags: ["Node.js", "Express", "MongoDB", "PostgreSQL", "Redis", "REST API", "Docker"],
-    description: `Design and scale high-throughput payment and ledger microservices.
-Responsibilities:
-- Build secure RESTful APIs using Node.js and Express.
-- Optimize database queries in MongoDB and PostgreSQL with Redis caching.
-- Implement JWT authentication, rate limiting, and automated testing.
-Required Skills: Node.js, Express, MongoDB, PostgreSQL, Redis, REST API, Docker.`,
+    description:
+      "Sample role profile for an entry-to-mid level backend engineer designing API platforms, caching layers, and reliable database services.",
+    responsibilities: [
+      "Develop well-tested RESTful APIs using Node.js and Express.",
+      "Optimize SQL and NoSQL queries across PostgreSQL and MongoDB with Redis caching.",
+      "Implement JWT authentication, validation, rate limiting, and structured error logging.",
+    ],
+    requirements: [
+      "0–2 years of experience (or strong production internships) in Node.js backend development.",
+      "Good grasp of REST API conventions, HTTP status codes, and relational/document databases.",
+      "Familiarity with Docker and automated API testing.",
+    ],
+    benefits: [
+      "Indicative INR compensation benchmark for entry-level backend roles in India.",
+      "Developer-focused engineering culture with strong documentation practices.",
+    ],
   },
   {
-    id: "job_4",
-    title: "Software Engineer - AI Integrations",
-    company: "Cortex AI Systems",
+    id: "demo_job_4",
+    isDemo: true,
+    title: "Software Engineer — AI Integrations",
+    company: "Amazon",
     type: "Full-Time",
-    location: "Remote",
-    stipend: "$105,000 - $140,000",
+    workMode: "On-site",
+    location: "Gurugram, India",
+    city: "Gurugram",
+    experienceLevel: "Mid",
+    currency: "INR",
+    salaryMin: 1800000,
+    salaryMax: 3200000,
+    stipend: "₹18L – ₹32L / yr",
+    postedDate: "2026-12-25",
+    applyUrl: "https://www.amazon.jobs/en/locations/india",
     tags: ["Python", "Node.js", "Gemini", "OpenAI", "Docker", "PostgreSQL", "Git"],
-    description: `Build intelligent workflows powered by modern LLMs and vector databases.
-Responsibilities:
-- Integrate Google Gemini and OpenAI APIs into production web platforms.
-- Build scalable data pipelines and evaluation harnesses in Python and Node.js.
-Required Skills: Python, Node.js, Gemini, OpenAI, Docker, PostgreSQL, Git.`,
+    description:
+      "Sample role profile focused on integrating modern LLM APIs, backend orchestration, and evaluation tooling into customer applications.",
+    responsibilities: [
+      "Integrate LLM APIs (Gemini, OpenAI, or Bedrock equivalents) into scalable services.",
+      "Build data ingestion pipelines and automated evaluation harnesses in Python and Node.js.",
+      "Monitor cost, latency, and output quality using structured logging and PostgreSQL analytics.",
+    ],
+    requirements: [
+      "2–5 years of software engineering experience in Python or Node.js.",
+      "Practical experience calling external AI APIs with timeout handling and fallback logic.",
+      "Comfort with Docker, PostgreSQL, and clean modular architecture.",
+    ],
+    benefits: [
+      "Indicative INR salary benchmark for mid-level AI integration roles.",
+      "Exposure to large-scale distributed systems and applied ML engineering.",
+    ],
+  },
+  {
+    id: "demo_job_5",
+    isDemo: true,
+    title: "Developer Experience & Full-Stack Engineer",
+    company: "GitHub",
+    type: "Full-Time",
+    workMode: "Remote",
+    location: "Remote (India)",
+    city: "Remote",
+    experienceLevel: "Mid",
+    currency: "INR",
+    salaryMin: 2000000,
+    salaryMax: 3600000,
+    stipend: "₹20L – ₹36L / yr",
+    postedDate: "2026-12-26",
+    applyUrl: "https://www.github.careers/careers-home/jobs",
+    tags: ["JavaScript", "TypeScript", "React", "Node.js", "CI/CD", "Git", "GitHub Actions"],
+    description:
+      "Sample role profile for engineers building developer workflows, CI/CD automation, and full-stack web tooling across distributed teams.",
+    responsibilities: [
+      "Ship developer-facing features using React, TypeScript, and Node.js services.",
+      "Improve CI/CD reliability and GitHub Actions automation across repositories.",
+      "Write clear technical RFCs, documentation, and automated regression tests.",
+    ],
+    requirements: [
+      "3+ years of full-stack development using JavaScript/TypeScript and React.",
+      "Strong fluency with Git workflows, pull request automation, and CI/CD pipelines.",
+      "Clear written communication suited for asynchronous remote teams.",
+    ],
+    benefits: [
+      "Indicative remote India INR salary benchmark.",
+      "Open-source collaboration culture and flexible working hours.",
+    ],
   },
 ];
-

@@ -1,8 +1,51 @@
 import { GoogleGenAI } from "@google/genai";
+import crypto from "crypto";
 import { extractSkillsFromText } from "./resumeParser.service.js";
 
+// Reuse Gemini client instance instead of recreating per request
+let cachedClient = null;
+let cachedApiKey = null;
+
+const getGeminiClient = (apiKey) => {
+  if (!cachedClient || cachedApiKey !== apiKey) {
+    cachedClient = new GoogleGenAI({ apiKey });
+    cachedApiKey = apiKey;
+  }
+  return cachedClient;
+};
+
+// Short-lived in-memory cache for identical resume + JD pairs (10 min TTL)
+const analysisCache = new Map();
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 100;
+
+const getCacheKey = (resumeText, jobDescription, jobTitle) =>
+  crypto
+    .createHash("sha256")
+    .update(`${jobTitle || ""}\0${resumeText}\0${jobDescription}`)
+    .digest("hex");
+
+const setCachedResult = (key, value) => {
+  if (analysisCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = analysisCache.keys().next().value;
+    if (oldestKey) analysisCache.delete(oldestKey);
+  }
+  analysisCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+};
+
 /**
- * Intelligent algorithmic fallback analysis when Gemini API key is not configured
+ * Race a promise against a hard timeout so requests never hang.
+ */
+const withTimeout = (promise, ms, label = "Operation") => {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+};
+
+/**
+ * Intelligent algorithmic fallback analysis when Gemini API key is not configured or slow
  */
 export const calculateAlgorithmicMatch = (resumeText, jobDescription) => {
   const resumeSkills = extractSkillsFromText(resumeText);
@@ -51,13 +94,14 @@ export const calculateAlgorithmicMatch = (resumeText, jobDescription) => {
     missingSkills,
     strengths,
     recommendations,
-    modelUsed: "Algorithmic Match Engine (Standby)",
+    modelUsed: "Algorithmic Match Engine (Fast Fallback)",
     isMockFallback: true,
   };
 };
 
 /**
- * Analyzes resume against job description using Google Gemini API or intelligent fallback
+ * Analyzes resume against job description using Google Gemini API (fast JSON mode with timeout)
+ * or intelligent algorithmic fallback so results return in seconds.
  * @param {string} resumeText - Full text extracted from resume
  * @param {string} jobDescription - Full text of target job posting
  * @param {string} jobTitle - Optional target role title
@@ -71,49 +115,69 @@ export const analyzeResumeWithGemini = async (resumeText, jobDescription, jobTit
     return calculateAlgorithmicMatch(resumeText, jobDescription);
   }
 
+  // Return cached analysis immediately if identical resume + JD was analyzed recently
+  const cacheKey = getCacheKey(resumeText, jobDescription, jobTitle);
+  const cached = analysisCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { ...cached.value, fromCache: true };
+  }
+
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = getGeminiClient(apiKey);
 
-    const prompt = `You are an elite Applicant Tracking System (ATS) auditor and hiring manager.
-Analyze the following candidate resume against the provided job description for the role: "${jobTitle}".
+    // Compact prompt & trimmed context drastically reduce Gemini latency
+    const prompt = `ATS auditor: compare this resume to the "${jobTitle}" job description.
+Return ONLY valid JSON:
+{"matchScore":0-100,"atsCompatibilityScore":0-100,"atsSummary":"2 concise sentences","matchedSkills":[],"missingSkills":[],"strengths":["max 3"],"recommendations":["max 3"]}
 
---- RESUME TEXT ---
-${resumeText.slice(0, 7000)}
+RESUME:
+${resumeText.slice(0, 4500)}
 
---- JOB DESCRIPTION ---
-${jobDescription.slice(0, 4000)}
+JOB DESCRIPTION:
+${jobDescription.slice(0, 2500)}`;
 
-Evaluate the compatibility thoroughly and respond ONLY with a raw JSON object (no markdown, no backticks, no wrap text) matching this schema:
-{
-  "matchScore": <number between 0 and 100 representing job fit>,
-  "atsCompatibilityScore": <number between 0 and 100 representing formatting and keyword ATS compliance>,
-  "atsSummary": "<string: concise 2-sentence summary of ATS strengths and readability>",
-  "matchedSkills": ["<skill1>", "<skill2>"],
-  "missingSkills": ["<skill1>", "<skill2>"],
-  "strengths": ["<strength1>", "<strength2>", "<strength3>"],
-  "recommendations": ["<recommendation1>", "<recommendation2>", "<recommendation3>"]
-}`;
+    const generationConfig = {
+      responseMimeType: "application/json",
+      temperature: 0.2,
+      maxOutputTokens: 512,
+    };
 
     let candidateText = "";
-    let activeModelName = "gemini-3.5-flash";
+    // Try low-latency lite model first with a strict timeout
+    let activeModelName = "gemini-3.5-flash-lite";
 
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: prompt,
-      });
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: "gemini-3.5-flash-lite",
+          contents: prompt,
+          config: generationConfig,
+        }),
+        6000,
+        "gemini-3.5-flash-lite"
+      );
       candidateText = response?.text || "";
-    } catch (primaryErr) {
-      console.warn("Primary model (gemini-3.5-flash) busy, trying gemini-3.5-flash-lite:", primaryErr.message);
-      activeModelName = "gemini-3.5-flash-lite";
-      const fallbackResponse = await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: prompt,
-      });
-      candidateText = fallbackResponse?.text || "";
+    } catch (liteErr) {
+      console.warn("Primary fast model (gemini-3.5-flash-lite) unavailable/slow, trying fallback:", liteErr.message);
+      // Only spend extra time trying secondary model if primary failed quickly (not timeout)
+      if (!/timed out/i.test(liteErr.message)) {
+        activeModelName = "gemini-3.5-flash";
+        const fallbackResponse = await withTimeout(
+          ai.models.generateContent({
+            model: "gemini-3.5-flash",
+            contents: prompt,
+            config: generationConfig,
+          }),
+          4500,
+          "gemini-3.5-flash"
+        );
+        candidateText = fallbackResponse?.text || "";
+      } else {
+        throw liteErr;
+      }
     }
 
-    // Clean any markdown fences if present
+    // Clean any accidental markdown fences
     const cleanJsonText = candidateText
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
@@ -122,7 +186,7 @@ Evaluate the compatibility thoroughly and respond ONLY with a raw JSON object (n
 
     const parsedJson = JSON.parse(cleanJsonText);
 
-    return {
+    const result = {
       matchScore: Number(parsedJson.matchScore) || 75,
       atsCompatibilityScore: Number(parsedJson.atsCompatibilityScore) || 80,
       atsSummary: parsedJson.atsSummary || "Solid baseline ATS compatibility.",
@@ -133,8 +197,11 @@ Evaluate the compatibility thoroughly and respond ONLY with a raw JSON object (n
       modelUsed: activeModelName,
       isMockFallback: false,
     };
+
+    setCachedResult(cacheKey, result);
+    return result;
   } catch (error) {
-    console.error("⚠️  [Gemini Service Error] Gemini call failed, falling back to algorithmic analyzer:", error.message);
+    console.error("⚠️  [Gemini Service Error] Falling back to fast algorithmic analyzer:", error.message);
     return calculateAlgorithmicMatch(resumeText, jobDescription);
   }
 };
