@@ -35,3 +35,225 @@
 .dark-scrollbar::-webkit-scrollbar-corner {
   background: #0f172a;
 }
+
+/* ==========================================================================
+   Day (Light) Mode Theme Overrides — triggered by html[data-theme="light"]
+   ========================================================================== */
+html[data-theme="light"] body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Main app shell gradient */
+html[data-theme="light"] .min-h-screen.bg-gradient-to-b {
+  background-image: linear-gradient(to bottom, #f8fafc, #eef2ff 45%, #f1f5f9);
+  color: #0f172a;
+}
+
+/* Header & Sidebar */
+html[data-theme="light"] header {
+  background-color: rgba(255, 255, 255, 0.88);
+  border-color: #e2e8f0;
+}
+
+html[data-theme="light"] aside {
+  background-color: rgba(255, 255, 255, 0.98);
+  border-color: #e2e8f0;
+}
+
+html[data-theme="light"] footer {
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+/* Cards & dark surface backgrounds -> crisp white / soft slate */
+html[data-theme="light"] .bg-slate-900,
+html[data-theme="light"] .bg-slate-900\/95,
+html[data-theme="light"] .bg-slate-900\/90,
+html[data-theme="light"] .bg-slate-900\/80,
+html[data-theme="light"] .bg-slate-900\/60,
+html[data-theme="light"] .bg-slate-900\/50,
+html[data-theme="light"] .bg-slate-900\/40 {
+  background-color: #ffffff;
+}
+
+html[data-theme="light"] .bg-slate-950 {
+  background-color: #f8fafc;
+}
+
+html[data-theme="light"] .bg-slate-950\/95,
+html[data-theme="light"] .bg-slate-950\/90,
+html[data-theme="light"] .bg-slate-950\/80,
+html[data-theme="light"] .bg-slate-950\/70,
+html[data-theme="light"] .bg-slate-950\/60,
+html[data-theme="light"] .bg-slate-950\/50,
+html[data-theme="light"] .bg-slate-950\/40 {
+  background-color: #f1f5f9;
+}
+
+html[data-theme="light"] .bg-slate-800,
+html[data-theme="light"] .bg-slate-800\/60,
+html[data-theme="light"] .bg-slate-800\/40 {
+  background-color: #e2e8f0;
+}
+
+html[data-theme="light"] .hover\:bg-slate-900:hover,
+html[data-theme="light"] .hover\:bg-slate-800:hover,
+html[data-theme="light"] .hover\:bg-slate-800\/60:hover,
+html[data-theme="light"] .hover\:bg-slate-800\/40:hover,
+html[data-theme="light"] .hover\:bg-slate-800\/20:hover {
+  background-color: #e2e8f0;
+}
+
+html[data-theme="light"] .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1;
+}
+
+/* Hero ATS Score card light gradient */
+html[data-theme="light"] .bg-gradient-to-br.from-slate-950 {
+  background-image: linear-gradient(to bottom right, #ffffff, #f8fafc 50%, #eef2ff);
+}
+
+/* Borders */
+html[data-theme="light"] .border-slate-800,
+html[data-theme="light"] .border-slate-800\/80,
+html[data-theme="light"] .border-slate-800\/70,
+html[data-theme="light"] .border-slate-800\/60 {
+  border-color: #e2e8f0;
+}
+
+html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-slate-700\/70,
+html[data-theme="light"] .border-slate-700\/60 {
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .hover\:border-slate-700:hover {
+  border-color: #94a3b8;
+}
+
+/* Inputs, textareas & selects */
+html[data-theme="light"] input,
+html[data-theme="light"] textarea,
+html[data-theme="light"] select {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Typography contrast */
+html[data-theme="light"] .text-slate-100 {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-slate-200 {
+  color: #1e293b;
+}
+
+html[data-theme="light"] .text-slate-300 {
+  color: #334155;
+}
+
+html[data-theme="light"] .text-slate-400 {
+  color: #475569;
+}
+
+html[data-theme="light"] .text-slate-500 {
+  color: #64748b;
+}
+
+html[data-theme="light"] .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
+
+/* Keep brand & score text crisp on light backgrounds */
+html[data-theme="light"] header .bg-clip-text.text-transparent {
+  background-image: linear-gradient(to right, #0f172a, #3730a3, #4f46e5);
+}
+
+html[data-theme="light"] .text-3xl.font-black.text-white {
+  color: #0f172a;
+}
+
+/* Deepen accent text for readable contrast on white surfaces */
+html[data-theme="light"] .text-indigo-200,
+html[data-theme="light"] .text-indigo-300,
+html[data-theme="light"] .text-indigo-400 {
+  color: #4338ca;
+}
+
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-theme="light"] .text-rose-300,
+html[data-theme="light"] .text-rose-400 {
+  color: #be123c;
+}
+
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400 {
+  color: #b45309;
+}
+
+html[data-theme="light"] .text-blue-300,
+html[data-theme="light"] .text-blue-400 {
+  color: #1d4ed8;
+}
+
+html[data-theme="light"] .text-violet-400 {
+  color: #6d28d9;
+}
+
+/* Keep solid colored buttons & badges white-texted */
+html[data-theme="light"] .bg-indigo-600.text-white,
+html[data-theme="light"] .bg-blue-500.text-white,
+html[data-theme="light"] .bg-gradient-to-tr.text-white,
+html[data-theme="light"] .bg-gradient-to-r.text-white {
+  color: #ffffff;
+}
+
+/* Subtle shadows in day mode */
+html[data-theme="light"] .shadow-2xl {
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .shadow-xl {
+  box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.1), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+}
+
+/* Circular SVG gauge track */
+html[data-theme="light"] .stroke-slate-800 {
+  stroke: #e2e8f0;
+}
+
+/* Modal & sidebar backdrop softer in day mode */
+html[data-theme="light"] .fixed.inset-0.bg-slate-950\/60,
+html[data-theme="light"] .fixed.inset-0.bg-slate-950\/80 {
+  background-color: rgba(15, 23, 42, 0.35);
+}
+
+/* Custom scrollbar adapts to day mode */
+html[data-theme="light"] .dark-scrollbar {
+  scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
+html[data-theme="light"] .dark-scrollbar::-webkit-scrollbar-track,
+html[data-theme="light"] .dark-scrollbar::-webkit-scrollbar-corner {
+  background: #f1f5f9;
+}
+
+html[data-theme="light"] .dark-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border: 2px solid #f1f5f9;
+}
+
+html[data-theme="light"] .dark-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #6366f1;
+}

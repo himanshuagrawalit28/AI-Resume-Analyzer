@@ -12,6 +12,8 @@ import {
   LogOut,
   Lock,
   Menu,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 export default function App() {
@@ -39,6 +41,15 @@ export default function App() {
   const [latestAnalysis, setLatestAnalysis] = useState(null);
   const [activeTab, setActiveTab] = useState(getTabFromHash); // "analysis" | "results" | "jobs" | "templates" | "analytics" | "profile"
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem("resume_analyzer_theme");
+    return saved === "light" ? "light" : "dark";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("resume_analyzer_theme", theme);
+  }, [theme]);
 
   const navigateToTab = (tab) => {
     setActiveTab(tab);
@@ -134,11 +145,10 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => navigateToTab(item.id)}
-                    className={`px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      isActive
+                    className={`px-3.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${isActive
                         ? "bg-indigo-600 text-white shadow-sm"
                         : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </button>
@@ -147,8 +157,45 @@ export default function App() {
             </nav>
           )}
 
-          {/* Right: Sign Out */}
-          <div className="flex items-center flex-shrink-0">
+          {/* Right: Day/Night Slide Switch + Sign Out */}
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            {/* Day / Night Mode Slide Button (Sun & Moon icons only) */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={theme === "light"}
+              aria-label={theme === "light" ? "Switch to night mode" : "Switch to day mode"}
+              title={theme === "light" ? "Switch to night mode" : "Switch to day mode"}
+              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+              className={`relative inline-flex items-center h-8 w-14 rounded-full border transition-colors duration-300 cursor-pointer flex-shrink-0 ${theme === "light"
+                  ? "bg-amber-100 border-amber-300"
+                  : "bg-slate-800 border-slate-700"
+                }`}
+            >
+              <span className="flex items-center justify-between w-full px-[7px] pointer-events-none">
+                <Sun
+                  className={`w-3.5 h-3.5 transition-opacity duration-200 ${theme === "light" ? "opacity-0" : "text-amber-400/70 opacity-100"
+                    }`}
+                />
+                <Moon
+                  className={`w-3.5 h-3.5 transition-opacity duration-200 ${theme === "dark" ? "opacity-0" : "text-indigo-500/70 opacity-100"
+                    }`}
+                />
+              </span>
+              <span
+                className={`absolute top-[3px] left-[3px] w-6 h-6 rounded-full shadow-md flex items-center justify-center transition-transform duration-300 ${theme === "light"
+                    ? "translate-x-0 bg-amber-400 text-white"
+                    : "translate-x-6 bg-indigo-600 text-white"
+                  }`}
+              >
+                {theme === "light" ? (
+                  <Sun className="w-3.5 h-3.5" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5" />
+                )}
+              </span>
+            </button>
+
             {currentUser ? (
               <button
                 onClick={handleLogout}
@@ -170,7 +217,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="max-w-5xl mx-auto px-6 py-10 flex-1 w-full flex flex-col items-center justify-center text-center">
-            {/* Hero Title (hidden on full-detail results page for focused reading) */}
+        {/* Hero Title (hidden on full-detail results page for focused reading) */}
         {activeTab !== "results" && (
           <>
             <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-100 max-w-2xl mb-4 leading-tight">
